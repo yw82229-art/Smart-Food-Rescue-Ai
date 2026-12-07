@@ -1,0 +1,1520 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartFood Rescue AI</title>
+<meta name="description" content="SmartFood Rescue AI finds food that will expire before it sells and rescues it across three branches: transfer, discount or donate. Graduation project 2026.">
+<meta name="theme-color" content="#F5FAF1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%231E9B52'/%3E%3Cpath d='M9 17h22l-2.4 12.2a2 2 0 0 1-2 1.6H13.4a2 2 0 0 1-2-1.6z' fill='%23fff'/%3E%3Cpath d='M20 14c0-4 3-6 6-6 0 4-2 6-6 6z' fill='%23FFD84D'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F5FAF1; --card:#FFFFFF; --tint:#EBF5E6; --line:#D7E7D0; --line2:#B9D3B0;
+  --text:#10331F; --muted:#456352; --faint:#7C9684;
+  --green:#1E9B52; --green-d:#0D6838; --green-l:#DDF3DE;
+  --tomato:#E4412C; --citrus:#F29A0B; --lemon:#FFD84D; --berry:#5B4BDB; --sky:#2E9BD6;
+  --f-display:'Baloo Bhaijaan 2','Cairo',system-ui,sans-serif;
+  --f-body:'IBM Plex Sans Arabic','Segoe UI',system-ui,-apple-system,sans-serif;
+  --f-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  --shadow:0 18px 40px -26px rgba(16,51,31,.45);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text);font:400 16px/1.65 var(--f-body);-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:radial-gradient(#cfe4c6 1.3px,transparent 1.3px);background-size:26px 26px;
+  -webkit-mask-image:linear-gradient(#000,transparent 70%);mask-image:linear-gradient(#000,transparent 70%)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px;border-radius:6px}
+.skip{position:absolute;inset-inline-start:-999px;top:8px;background:var(--green);color:#fff;padding:8px 14px;border-radius:8px;z-index:100}
+.skip:focus{inset-inline-start:12px}
+h1,h2,h3{font-family:var(--f-display);font-weight:800;line-height:1.12;letter-spacing:-.01em}
+html[lang=ar] h1,html[lang=ar] h2,html[lang=ar] h3{line-height:1.4;letter-spacing:0}
+code,.mono{font-family:var(--f-mono)}
+
+/* ---------- top bar ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:10px clamp(16px,3vw,36px);background:rgba(245,250,241,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.mark{width:38px;height:38px;flex:none;filter:drop-shadow(0 6px 8px rgba(30,155,82,.35))}
+.mark .leaf{transform-origin:20px 14px;animation:sway 3.4s ease-in-out infinite}
+@keyframes sway{50%{transform:rotate(14deg)}}
+.wordmark{display:flex;align-items:center;gap:7px;font:800 21px/1 var(--f-display);color:var(--green-d)}
+.wordmark .ai{font-size:12.5px;padding:3px 8px;border-radius:7px;background:var(--tomato);color:#fff;letter-spacing:.04em}
+.tabs{position:relative;display:inline-flex;gap:2px;padding:4px;background:var(--card);border:1px solid var(--line2);border-radius:999px;box-shadow:0 8px 18px -14px rgba(16,51,31,.5)}
+.tabs button{position:relative;z-index:1;display:flex;align-items:center;gap:7px;padding:8px 16px;border-radius:999px;color:var(--muted);font-weight:600;font-size:14.5px;white-space:nowrap;transition:color .2s}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected=true]{color:var(--green-d)}
+.tab-ink{position:absolute;z-index:0;top:4px;bottom:4px;left:4px;width:80px;background:var(--green-l);border:1px solid var(--green);border-radius:999px;transition:left .38s cubic-bezier(.3,.85,.2,1),width .38s cubic-bezier(.3,.85,.2,1)}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--tomato);box-shadow:0 0 0 0 rgba(228,65,44,.55);animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 7px rgba(228,65,44,0)}100%{box-shadow:0 0 0 0 rgba(228,65,44,0)}}
+.lang{padding:7px 14px;border:1px solid var(--line2);border-radius:10px;color:var(--muted);background:var(--card);font-size:14px;font-weight:600;transition:color .2s,border-color .2s}
+.lang:hover{color:var(--green-d);border-color:var(--green)}
+
+/* ---------- layout ---------- */
+main{position:relative;z-index:1}
+.panel{display:none}
+.panel.on{display:block;animation:panelIn .35s ease both}
+@keyframes panelIn{from{opacity:0}to{opacity:1}}
+.wrap{width:min(1200px,100% - 2*clamp(16px,3vw,36px));margin-inline:auto}
+.section{padding:clamp(56px,8vw,104px) 0 0}
+.section h2{font-size:clamp(26px,3.4vw,44px);max-width:22ch;margin-bottom:14px}
+.intro{color:var(--muted);max-width:64ch;margin-bottom:30px;font-size:17px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:12px;border:1.5px solid var(--line2);background:var(--card);font-weight:600;font-size:15px;transition:border-color .2s,background .2s,transform .15s,box-shadow .2s}
+.btn:hover{border-color:var(--green);background:var(--green-l)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff;box-shadow:0 12px 22px -14px rgba(30,155,82,.9)}
+.btn.primary:hover{background:var(--green-d);border-color:var(--green-d)}
+.btn.small{padding:7px 12px;font-size:13.5px;border-radius:9px}
+
+/* ---------- hero ---------- */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:clamp(24px,4vw,60px);align-items:center;padding:clamp(34px,5vw,70px) 0 0}
+.hero h1{font-size:clamp(38px,5.4vw,70px);margin-bottom:20px;max-width:14ch}
+html[lang=ar] .hero h1{max-width:15ch}
+.lead{font-size:clamp(16px,1.5vw,19px);color:var(--muted);max-width:52ch;margin-bottom:28px}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:30px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--muted);font-size:15px}
+.facts b{font:800 22px var(--f-display);color:var(--tomato);margin-inline-end:6px}
+.scene-wrap{position:relative;border:2px solid var(--line2);border-radius:30px;background:linear-gradient(180deg,#EAF6E3 0%,#F7FBF3 100%);overflow:hidden;aspect-ratio:1/1;max-height:660px;width:100%;box-shadow:var(--shadow)}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;inset-inline:14px;bottom:12px;display:flex;gap:8px;pointer-events:none}
+.hud div{background:rgba(255,255,255,.9);border:1.5px solid var(--line);border-radius:12px;padding:5px 10px;font-size:12.5px;color:var(--muted);flex:1;min-width:0;text-align:center}
+.hud b{font:800 18px var(--f-display);display:block;line-height:1.1}
+.hud .t b{color:var(--berry)}.hud .d b{color:var(--citrus)}.hud .n b{color:var(--tomato)}
+.sim-cap{position:absolute;inset-inline-start:16px;top:12px;font-size:12px;color:var(--faint);pointer-events:none}
+
+/* ---------- problem example ---------- */
+.example{background:var(--card);border:1.5px solid var(--line);border-radius:24px;padding:clamp(18px,3vw,32px);box-shadow:var(--shadow)}
+.ex-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:22px}
+.ex-head h3{font-size:clamp(19px,2.2vw,26px);margin-bottom:10px}
+.ex-stats{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;background:var(--tint);border:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+.chip.mono{font-family:var(--f-mono);font-size:12.5px}
+.bar{display:flex;gap:3px;height:56px;border-radius:14px;overflow:hidden}
+.seg{display:flex;align-items:center;justify-content:center;min-width:0;font:500 12.5px var(--f-mono);color:#fff;background:var(--tomato);transition:background .6s ease,color .6s ease}
+.seg span{opacity:0;transition:opacity .4s ease .5s;white-space:nowrap;padding:0 6px;overflow:hidden;text-overflow:ellipsis}
+.seg.s1{flex:10;background:var(--green)}
+.seg.s2{flex:50}.seg.s3{flex:76}
+.bar.plan .seg span{opacity:1}
+.bar.plan .s1{background:var(--lemon);color:#3b2a00;transition-delay:.1s}
+.bar.plan .s2{background:var(--berry);transition-delay:.45s}
+.bar.plan .s3{background:var(--sky);transition-delay:.8s}
+.bar-legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px;font-size:13.5px;color:var(--muted);align-items:center}
+.bar-legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-inline-end:7px;vertical-align:-1px}
+.ex-note{margin-top:16px;font-weight:600;min-height:1.6em}
+
+/* ---------- rescue actions ---------- */
+.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:24px;box-shadow:var(--shadow)}
+.card h3{font-size:23px;margin:14px 0 8px}
+.card p{color:var(--muted);font-size:15px}
+.card .who{margin-top:16px;padding-top:14px;border-top:1.5px dashed var(--line2);font-size:14px;color:var(--text);font-weight:500}
+.ico{width:60px;height:60px;border-radius:18px;display:grid;place-items:center;font-size:30px}
+.act-transfer .ico{background:#E9E6FF}.act-discount .ico{background:#FFF1BF}.act-donate .ico{background:#FFE0DA}
+.ico span{display:inline-block}
+.card:hover .act-t{animation:drive 1.1s ease-in-out infinite}
+@keyframes drive{0%,100%{transform:translateX(-6px)}50%{transform:translateX(6px)}}
+.card:hover .act-d{animation:swing 1.2s ease-in-out infinite;transform-origin:50% 10%}
+@keyframes swing{50%{transform:rotate(16deg)}}
+.card:hover .act-h{animation:beat .9s ease-in-out infinite}
+@keyframes beat{50%{transform:scale(1.2)}}
+
+/* ---------- lifecycle ---------- */
+.life{background:var(--card);border:1.5px solid var(--line);border-radius:24px;padding:clamp(18px,3vw,34px);box-shadow:var(--shadow)}
+.steps{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;list-style:none;margin-bottom:26px}
+.steps::before{content:"";position:absolute;top:24px;inset-inline:10%;height:3px;border-radius:3px;background:var(--line)}
+.steps .progress{position:absolute;top:24px;inset-inline-start:10%;height:3px;border-radius:3px;background:var(--green);width:0;transition:width .6s cubic-bezier(.3,.85,.2,1)}
+.steps li{position:relative;text-align:center}
+.steps button{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;color:var(--muted);font-weight:600;font-size:14.5px;transition:color .25s}
+.steps .dot{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:2.5px solid var(--line2);font-size:23px;transition:all .35s;position:relative;z-index:1}
+.steps button[aria-current=step]{color:var(--text)}
+.steps button[aria-current=step] .dot{border-color:var(--green);background:var(--green-l);box-shadow:0 0 0 7px rgba(30,155,82,.14);transform:scale(1.08)}
+.steps button.past .dot{border-color:var(--green);background:var(--green-l)}
+.step-detail{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;min-height:84px;padding-top:6px}
+.step-detail .wf-badge{font:500 12.5px var(--f-mono);padding:5px 10px;border-radius:8px;background:#EEEBFF;color:var(--berry);border:1px solid #CFC8FF;white-space:nowrap}
+.step-detail p{color:var(--muted);max-width:70ch}
+.step-detail h3{font-size:21px;margin-bottom:4px;color:var(--text)}
+
+/* ---------- architecture ---------- */
+.arch{background:var(--card);border:1.5px solid var(--line);border-radius:24px;padding:clamp(10px,2vw,24px);box-shadow:var(--shadow)}
+.arch svg{width:100%;height:auto;display:block}
+.arch text{font-family:var(--f-body);fill:var(--text);text-anchor:middle}
+.arch .t1{font-size:16px;font-weight:600}
+.arch .t2{font-size:12.8px;fill:var(--muted)}
+.arch .box{stroke-width:1.8}
+.arch .wf{fill:#EEEBFF;stroke:#9186EE}
+.arch .wf3{fill:#FFF3D1;stroke:#E0A630}
+.arch .db{fill:#DDF3DE;stroke:#4DB06F}
+.arch .plain{fill:#fff;stroke:var(--line2)}
+.arch .dash{fill:none;stroke:var(--line2);stroke-dasharray:6 6;stroke-width:1.6}
+.arch .link{stroke:#7FA08A;stroke-width:1.8;fill:none}
+.arch g.node{cursor:pointer}
+.arch g.node:hover .box,.arch g.node:focus-visible .box{stroke:var(--green);stroke-width:3}
+.arch g.node.sel .box{stroke:var(--tomato);stroke-width:3}
+
+/* ---------- workflow explorer ---------- */
+.wfx{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+.wf-list{display:flex;flex-direction:column;gap:7px}
+.wf-list button{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;text-align:start;padding:12px 14px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);transition:border-color .2s,background .2s}
+.wf-list button:hover{border-color:var(--line2)}
+.wf-list button[aria-selected=true]{border-color:var(--green);background:var(--green-l)}
+.wf-list .num{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font:700 15px var(--f-display);background:#EEEBFF;color:var(--berry)}
+.wf-list b{display:block;font-weight:600;font-size:15px;line-height:1.3}
+.wf-list small{color:var(--muted);font-size:12.5px}
+.wf-detail{background:var(--card);border:1.5px solid var(--line);border-radius:24px;padding:clamp(20px,3vw,34px);min-height:420px;box-shadow:var(--shadow)}
+.wf-detail h3{font-size:clamp(22px,2.6vw,30px);margin-bottom:8px}
+.wf-detail .sum{color:var(--muted);margin-bottom:22px;max-width:62ch}
+.wf-detail h4{font-size:13.5px;color:var(--faint);font-weight:600;margin:20px 0 10px}
+.wf-detail ol{list-style:none;display:grid;gap:10px}
+.wf-detail li.st{display:grid;grid-template-columns:24px 1fr;gap:12px;align-items:start;opacity:0;transform:translateX(-8px);animation:stIn .4s ease forwards}
+html[dir=rtl] .wf-detail li.st{transform:translateX(8px)}
+@keyframes stIn{to{opacity:1;transform:none}}
+.wf-detail li.st i{width:24px;height:24px;border-radius:8px;background:var(--green-l);color:var(--green-d);display:grid;place-items:center;margin-top:2px}
+.wf-detail li.st i svg{width:14px;height:14px}
+.tabchips{display:flex;flex-wrap:wrap;gap:7px}
+.tabchips .chip{font-family:var(--f-mono);font-size:12.5px}
+.tabchips.r .chip{background:#E3F2FB;border-color:#B7DBF0;color:#1B6C9A}
+.tabchips.w .chip{background:#FFF1D6;border-color:#F2D391;color:#8A5600}
+
+/* ---------- db matrix ---------- */
+.matrix-wrap{overflow-x:auto;background:var(--card);border:1.5px solid var(--line);border-radius:24px;box-shadow:var(--shadow)}
+table.matrix{border-collapse:collapse;width:100%;min-width:620px}
+.matrix th,.matrix td{padding:11px 14px;text-align:center;border-bottom:1px solid var(--line);font-size:14px}
+.matrix tr:last-child td{border-bottom:0}
+.matrix th:first-child,.matrix td:first-child{text-align:start;font-family:var(--f-mono);font-size:13.5px;color:var(--text)}
+.matrix thead th{font-weight:600;color:var(--muted)}
+.matrix thead button{padding:4px 10px;border-radius:8px;font:600 13px var(--f-mono);color:var(--muted);border:1.5px solid transparent}
+.matrix thead button:hover{border-color:var(--line2);color:var(--text)}
+.matrix thead button[aria-pressed=true]{background:#EEEBFF;color:var(--berry);border-color:#CFC8FF}
+.matrix td i{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--green)}
+.matrix td.hl{background:#F4F2FF}
+.matrix td.dim i{opacity:.3}
+
+/* ---------- human in the loop ---------- */
+.human{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,56px);align-items:center}
+.human h2{max-width:18ch}
+.mail{background:#fff;color:#0e1a30;border:1.5px solid var(--line2);border-radius:20px;padding:22px;box-shadow:0 30px 50px -30px rgba(16,51,31,.6);font-size:14.5px}
+.mail .subj{font-weight:600;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid #dde6d9;font-size:15px}
+.mail p{margin-bottom:14px;color:#33493b}
+.mail .btns{display:flex;gap:10px;flex-wrap:wrap}
+.mail .mb{padding:10px 20px;border-radius:10px;font-weight:700;font-size:14px;border:2px solid transparent;transition:transform .15s,box-shadow .15s}
+.mail .ok{background:var(--green);color:#fff}.mail .no{background:#fff;color:var(--tomato);border-color:#f0b9b0}
+.mail .mb.press{transform:scale(.93);box-shadow:0 0 0 6px rgba(30,155,82,.25)}
+.stat-row{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.stat-row span{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;background:#e8efe4;color:#648069;transition:all .4s}
+.stat-row span.on{background:var(--green);color:#fff}
+.stat-row span.cur{box-shadow:0 0 0 4px rgba(30,155,82,.22)}
+.mail-cap{color:var(--faint);font-size:13px;margin-top:10px;text-align:center}
+.stack{display:flex;flex-wrap:wrap;gap:10px}
+.stack .chip{padding:9px 16px;font-size:15px;color:var(--text);background:var(--card);border-color:var(--line2);font-weight:500}
+.end-cta{margin:clamp(56px,8vw,100px) 0 0;padding:clamp(28px,5vw,52px);border-radius:28px;background:linear-gradient(135deg,var(--green),var(--green-d));color:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:22px;box-shadow:0 30px 50px -30px rgba(13,104,56,.9)}
+.end-cta h2{font-size:clamp(24px,3vw,36px);max-width:18ch;margin:0 0 8px}
+.end-cta p{color:#d3f1dd;max-width:50ch}
+.end-cta .btn{border-color:#fff;color:var(--green-d)}
+.end-cta .btn.primary{background:var(--lemon);border-color:var(--lemon);color:#3b2a00;box-shadow:none}
+.end-cta .btn.primary:hover{background:#fff}
+
+/* ---------- live tabs ---------- */
+.live-wrap{padding:clamp(24px,4vw,44px) 0 0}
+.live-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:18px}
+.live-head h2{font-size:clamp(26px,3.2vw,40px);margin-bottom:6px}
+.live-head .sub{color:var(--muted);max-width:62ch}
+.conn{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;border:1.5px solid var(--line2);background:var(--card)}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--citrus)}
+.pill[data-s=set]::before{background:var(--sky)}
+.pill[data-s=ok]::before{background:var(--green)}
+.pill[data-s=err]::before{background:var(--tomato)}
+.conn-form{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px;padding:14px;background:var(--card);border:1.5px solid var(--line);border-radius:16px}
+.conn-form[hidden]{display:none}
+.conn-form input{flex:1 1 320px;min-width:0;background:var(--bg);border:1.5px solid var(--line2);border-radius:10px;padding:10px 14px;font-family:var(--f-mono);font-size:13.5px;direction:ltr;text-align:left}
+.conn-form .hint{flex-basis:100%;font-size:13px;color:var(--faint)}
+.live-grid{display:grid;grid-template-columns:260px minmax(0,1fr) 350px;gap:18px;align-items:stretch}
+.about{background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:20px;font-size:14.5px;color:var(--muted);box-shadow:var(--shadow)}
+.about h3{font-size:17px;color:var(--text);margin-bottom:6px}
+.about p+h3,.about ol+h3{margin-top:18px}
+.about ol{padding-inline-start:18px;display:grid;gap:8px}
+.about .btn{margin-top:18px;width:100%;justify-content:center}
+.chat,.feed{display:flex;flex-direction:column;background:var(--card);border:1.5px solid var(--line);border-radius:24px;height:640px;overflow:hidden;box-shadow:var(--shadow)}
+.msgs{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth;background:linear-gradient(180deg,#F8FCF5,#fff)}
+.empty{margin:auto;text-align:center;color:var(--faint);max-width:30ch;font-size:15px}
+.empty .big{font-size:44px;margin-bottom:8px;display:block}
+.msg{max-width:88%;padding:10px 15px;border-radius:18px;line-height:1.6;white-space:pre-wrap;word-break:break-word;font-size:15.5px;animation:msgIn .25s ease both}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}}
+.msg.user{align-self:flex-end;background:var(--green);color:#fff;border-end-end-radius:5px}
+.msg.bot{align-self:flex-start;background:var(--tint);border-inline-start:4px solid var(--green);border-start-start-radius:5px}
+.msg.err{align-self:flex-start;background:#FFEDEA;border:1.5px solid #F2B2A8;color:#8e2415;font-size:14.5px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.meta .chip{font-size:12px;padding:2px 9px;background:#fff}
+.typing{align-self:flex-start;display:flex;gap:5px;padding:13px 16px;background:var(--tint);border-radius:18px;border-start-start-radius:5px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--green);animation:bounce 1.1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-6px);opacity:1}}
+.sugg{display:flex;gap:8px;padding:0 18px 12px;overflow-x:auto;scrollbar-width:none;background:#fff}
+.sugg::-webkit-scrollbar{display:none}
+.sugg button{flex:none;padding:7px 13px;border-radius:999px;border:1.5px solid var(--line2);font-size:13.5px;color:var(--muted);background:var(--bg);transition:border-color .2s,color .2s,background .2s}
+.sugg button:hover{border-color:var(--green);color:var(--green-d);background:var(--green-l)}
+.composer{display:flex;gap:10px;padding:14px 16px;border-top:1.5px solid var(--line);background:#fff}
+.composer input{flex:1;min-width:0;background:var(--bg);border:1.5px solid var(--line2);border-radius:13px;padding:12px 15px;outline:none;transition:border-color .2s}
+.composer input:focus{border-color:var(--green)}
+.send{width:50px;border-radius:13px;background:var(--green);color:#fff;display:grid;place-items:center;transition:background .2s,transform .15s}
+.send:hover{background:var(--green-d)}.send:active{transform:scale(.94)}
+.send svg{width:20px;height:20px}
+html[dir=rtl] .send svg{transform:scaleX(-1)}
+.send[disabled]{opacity:.5;cursor:wait}
+.demo-note{margin:14px 18px 0;padding:9px 13px;border-radius:12px;font-size:13px;color:#7a4a00;background:#FFF4D6;border:1.5px solid #F2D391}
+.demo-note[hidden]{display:none}
+
+.feed header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:16px 18px;border-bottom:1.5px solid var(--line);background:var(--tint)}
+.feed header h3{font-size:18px;margin-inline-end:auto}
+.badge{font-size:12px;padding:3px 10px;border-radius:999px;border:1.5px solid var(--line2);color:var(--muted);background:#fff;cursor:help;font-weight:600}
+.badge[data-k=live]{color:var(--green-d);border-color:var(--green);background:var(--green-l)}
+.fstat{flex-basis:100%;font:500 12.5px var(--f-mono);color:var(--muted);min-height:1.4em}
+.fstat.err{color:var(--tomato)}
+.feed-list{flex:1;overflow-y:auto;list-style:none;padding:14px 16px;scroll-behavior:smooth}
+.feed-empty{margin:auto;color:var(--faint);text-align:center;font-size:14.5px;padding:40px 10px}
+.node{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:11px;align-items:center;padding:7px 4px;border-radius:12px}
+.node::before{content:"";position:absolute;inset-inline-start:21px;top:-8px;height:16px;width:3px;border-radius:2px;background:var(--line);transition:background .3s}
+.node:first-child::before{display:none}
+.node[data-s=done]::before,.node[data-s=running]::before{background:var(--green)}
+.n-ico{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--bg);border:1.5px solid var(--line2);color:var(--faint);transition:all .3s;position:relative}
+.n-ico svg{width:18px;height:18px}
+.n-name{display:block;font:500 13.5px/1.3 var(--f-mono);color:var(--faint);transition:color .3s;overflow-wrap:anywhere}
+.n-type{display:block;font-size:11.5px;color:var(--faint);opacity:.85}
+.n-st{width:22px;height:22px;display:grid;place-items:center;position:relative}
+.n-st svg{width:15px;height:15px;opacity:0;transition:opacity .25s;position:absolute}
+.n-ms{font:500 11.5px var(--f-mono);color:var(--faint)}
+.node[data-s=running] .n-ico{color:var(--citrus);border-color:var(--citrus);background:#FFF4DB;animation:glow 1.1s infinite}
+@keyframes glow{0%{box-shadow:0 0 0 0 rgba(242,154,11,.55)}70%{box-shadow:0 0 0 9px rgba(242,154,11,0)}100%{box-shadow:0 0 0 0 rgba(242,154,11,0)}}
+.node[data-s=running] .n-name{color:var(--text)}
+.node[data-s=running] .n-st::after{content:"";width:14px;height:14px;border-radius:50%;border:2.5px solid var(--citrus);border-top-color:transparent;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.node[data-s=done] .n-ico{color:var(--green-d);border-color:var(--green);background:var(--green-l)}
+.node[data-s=done] .n-name{color:var(--text)}
+.node[data-s=done] .n-st{color:var(--green)}.node[data-s=done] .n-st svg.ok{opacity:1}
+.node[data-s=error] .n-ico{color:var(--tomato);border-color:var(--tomato);background:#FFEDEA}
+.node[data-s=error] .n-name{color:#8e2415}
+.node[data-s=error] .n-st{color:var(--tomato)}.node[data-s=error] .n-st svg.bad{opacity:1}
+.node.new{animation:nodeIn .3s ease both}
+@keyframes nodeIn{from{opacity:0;transform:translateY(-6px)}}
+details.raw{border-top:1.5px solid var(--line);padding:10px 16px;font-size:13px;color:var(--muted);background:#fff}
+details.raw summary{cursor:pointer;padding:3px 0}
+details.raw pre{margin-top:8px;max-height:150px;overflow:auto;font:400 12px/1.5 var(--f-mono);color:#1B6C9A;white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left}
+
+/* ---------- team ---------- */
+.team-wrap{padding:clamp(36px,6vw,72px) 0 0}
+.team-wrap h2{font-size:clamp(30px,4.4vw,56px);margin-bottom:12px}
+.team-wrap .sub{color:var(--muted);max-width:60ch;margin-bottom:36px;font-size:17px}
+.team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.member{display:flex;flex-direction:column;gap:16px;padding:24px;border-radius:26px;background:var(--card);border:1.5px solid var(--line);box-shadow:var(--shadow);transition:transform .25s,border-color .25s}
+.member:hover{transform:translateY(-4px);border-color:var(--green)}
+.member.lead-card{grid-column:1/-1;background:linear-gradient(135deg,#fff 40%,#EAF7E6);border-color:var(--green)}
+#panel-team.enter .member{animation:drop .7s cubic-bezier(.2,1.25,.4,1) both;animation-delay:calc(var(--i) * 110ms)}
+@keyframes drop{from{opacity:0;transform:translateY(-28px) rotate(-1.5deg)}to{opacity:1;transform:none}}
+.m-top{display:flex;align-items:center;gap:16px}
+.avatar{position:relative;flex:none;width:68px;height:68px;border-radius:22px;display:grid;place-items:center;font:800 24px var(--f-display);background:linear-gradient(145deg,var(--green),var(--green-d));color:#fff;box-shadow:0 12px 20px -12px rgba(13,104,56,.9)}
+.lead-card .avatar{background:linear-gradient(145deg,var(--tomato),#b9291a)}
+.m-name{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:clamp(20px,2.2vw,26px)}
+.li{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#0A66C2;color:#fff;transition:transform .2s,box-shadow .2s;flex:none}
+.li:hover{transform:translateY(-2px) scale(1.06);box-shadow:0 8px 14px -6px rgba(10,102,194,.8)}
+.li svg{width:17px;height:17px}
+.m-tags{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.tag{padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:600;background:var(--tint);border:1px solid var(--line);color:var(--muted)}
+.tag.lead{background:var(--lemon);border-color:#e9c53a;color:#3b2a00}
+.tag.site{background:#E3F2FB;border-color:#B7DBF0;color:#1B6C9A}
+.wf-line{padding-top:14px;border-top:1.5px dashed var(--line2)}
+.wf-line+.wf-line{margin-top:6px}
+.wf-title{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:600;font-size:15px}
+.wf-title .n{font:700 13px var(--f-display);padding:2px 9px;border-radius:8px;background:#EEEBFF;color:var(--berry)}
+.chain{display:flex;flex-wrap:wrap;gap:8px 2px;list-style:none;margin-top:10px}
+.chain li{display:flex;align-items:center}
+.chain li span{display:block;padding:6px 11px;border-radius:10px;background:var(--tint);border:1.5px solid var(--line);font-size:12.5px;color:var(--muted);font-weight:500;animation:lit 7s infinite;animation-delay:calc(var(--i) * var(--step))}
+.chain li:not(:last-child)::after{content:"";flex:none;width:8px;height:8px;margin:0 7px;border-top:2.5px solid var(--line2);border-inline-end:2.5px solid var(--line2);transform:rotate(45deg)}
+html[dir=rtl] .chain li:not(:last-child)::after{transform:rotate(-135deg)}
+@keyframes lit{0%,13%{background:var(--green);color:#fff;border-color:var(--green);box-shadow:0 8px 14px -8px rgba(30,155,82,.9);transform:translateY(-3px)}22%,100%{background:var(--tint);color:var(--muted);border-color:var(--line);box-shadow:none;transform:none}}
+
+footer{position:relative;z-index:1;margin-top:clamp(56px,8vw,100px);padding:28px clamp(16px,3vw,36px);border-top:1.5px solid var(--line);color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;background:rgba(255,255,255,.6)}
+
+/* ---------- responsive ---------- */
+@media (max-width:1180px){
+  .live-grid{grid-template-columns:minmax(0,1fr) 340px}
+  .about{grid-column:1/-1;order:3}
+  .wfx{grid-template-columns:1fr}
+  .wf-list{flex-direction:row;overflow-x:auto;padding-bottom:4px}
+  .wf-list button{min-width:230px}
+}
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr}
+  .scene-wrap{max-width:580px;margin-inline:auto}
+  .actions,.team{grid-template-columns:1fr}
+  .human{grid-template-columns:1fr}
+  .live-grid{grid-template-columns:1fr}
+  .chat,.feed{height:560px}
+  .feed{height:auto;max-height:520px}
+  .steps{grid-template-columns:repeat(5,minmax(76px,1fr));overflow-x:auto}
+  .step-detail{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  .topbar{flex-wrap:wrap;justify-content:space-between}
+  .tabs{order:3;width:100%;overflow-x:auto;scrollbar-width:none}
+  .tabs button{padding:8px 13px;font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+  .arch .dotflow{display:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="#project" aria-label="SmartFood Rescue AI">
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+      <rect width="40" height="40" rx="11" fill="#1E9B52"/>
+      <path d="M9 18h22l-2.4 11.4a2 2 0 0 1-2 1.6H13.4a2 2 0 0 1-2-1.6z" fill="#fff"/>
+      <path d="M13 18l4-5M27 18l-4-5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M20 27.2s-4.6-2.6-4.6-5.4a2.5 2.5 0 0 1 4.6-1.2 2.5 2.5 0 0 1 4.6 1.2c0 2.8-4.6 5.4-4.6 5.4z" fill="#E4412C"/>
+      <g class="leaf"><path d="M20 14c0-4.2 3-6.4 6.6-6.4 0 4.2-2.4 6.4-6.6 6.4z" fill="#FFD84D"/></g>
+    </svg>
+    <span class="wordmark"><span data-i18n="brand_name">SmartFood Rescue</span><b class="ai">AI</b></span>
+  </a>
+  <nav class="tabs" role="tablist" id="tabs" data-i18n-aria="aria_sections" aria-label="Sections">
+    <span class="tab-ink" id="tabInk"></span>
+    <button role="tab" data-tab="project" aria-selected="true" aria-controls="panel-project"><span data-i18n="nav_project">Project</span></button>
+    <button role="tab" data-tab="manager" aria-selected="false" aria-controls="panel-manager"><i class="live-dot"></i><span data-i18n="nav_manager">Manager live</span></button>
+    <button role="tab" data-tab="customer" aria-selected="false" aria-controls="panel-customer"><i class="live-dot"></i><span data-i18n="nav_customer">Customer live</span></button>
+    <button role="tab" data-tab="team" aria-selected="false" aria-controls="panel-team"><span data-i18n="nav_team">Team</span></button>
+  </nav>
+  <button class="lang" id="langBtn" type="button">العربية</button>
+</header>
+
+<main id="main">
+
+<!-- ================= PROJECT ================= -->
+<section class="panel on" id="panel-project" role="tabpanel">
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1 data-i18n="hero_h1">Every product near expiry gets a second chance.</h1>
+        <p class="lead" data-i18n="hero_lead"></p>
+        <div class="cta-row">
+          <button class="btn primary" data-go="manager" data-i18n="cta_manager"></button>
+          <button class="btn" data-go="customer" data-i18n="cta_customer"></button>
+        </div>
+        <p class="facts"><span><b>3</b><span data-i18n="fact_branches"></span></span><span><b>6</b><span data-i18n="fact_workflows"></span></span><span><b>5</b><span data-i18n="fact_channels"></span></span><span><b>1</b><span data-i18n="fact_sheet"></span></span></p>
+      </div>
+      <div class="scene-wrap" id="sceneWrap">
+        <canvas id="scene" role="img" data-i18n-aria="scene_alt" aria-label="Animated map of three grocery branches"></canvas>
+        <span class="sim-cap" data-i18n="sim_caption"></span>
+        <div class="hud">
+          <div class="t"><b id="cTransfer">0</b><span data-i18n="hud_transfer"></span></div>
+          <div class="d"><b id="cDiscount">0</b><span data-i18n="hud_discount"></span></div>
+          <div class="n"><b id="cDonate">0</b><span data-i18n="hud_donate"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- problem -->
+  <section class="section"><div class="wrap">
+    <h2 data-i18n="problem_h"></h2>
+    <p class="intro" data-i18n="problem_p"></p>
+    <div class="example">
+      <div class="ex-head">
+        <div>
+          <h3>🧀 <span data-i18n="ex_title"></span></h3>
+          <div class="ex-stats"><span class="chip mono" data-i18n="ex_s1"></span><span class="chip mono" data-i18n="ex_s2"></span><span class="chip mono" data-i18n="ex_s3"></span></div>
+        </div>
+        <button class="btn small" id="exReplay" type="button" data-i18n="ex_replay"></button>
+      </div>
+      <div class="bar" id="exBar" role="img" data-i18n-aria="ex_alt" aria-label="136 units split by rescue action">
+        <div class="seg s1"><span id="sg1"></span></div><div class="seg s2"><span id="sg2"></span></div><div class="seg s3"><span id="sg3"></span></div>
+      </div>
+      <div class="bar-legend" id="exLegend"></div>
+      <p class="ex-note" id="exNote" aria-live="polite"></p>
+    </div>
+  </div></section>
+
+  <!-- actions -->
+  <section class="section"><div class="wrap">
+    <h2 data-i18n="act_h"></h2>
+    <div class="actions">
+      <article class="card act-transfer">
+        <div class="ico"><span class="act-t">🚚</span></div>
+        <h3 data-i18n="act_transfer_t"></h3><p data-i18n="act_transfer_p"></p><p class="who" data-i18n="act_transfer_w"></p>
+      </article>
+      <article class="card act-discount">
+        <div class="ico"><span class="act-d">🏷️</span></div>
+        <h3 data-i18n="act_discount_t"></h3><p data-i18n="act_discount_p"></p><p class="who" data-i18n="act_discount_w"></p>
+      </article>
+      <article class="card act-donate">
+        <div class="ico"><span class="act-h">❤️</span></div>
+        <h3 data-i18n="act_donate_t"></h3><p data-i18n="act_donate_p"></p><p class="who" data-i18n="act_donate_w"></p>
+      </article>
+    </div>
+  </div></section>
+
+  <!-- lifecycle -->
+  <section class="section"><div class="wrap">
+    <h2 data-i18n="life_h"></h2>
+    <div class="life" id="life">
+      <ol class="steps" id="steps"><span class="progress" id="stepProgress"></span></ol>
+      <div class="step-detail" aria-live="polite"><span class="wf-badge" id="stepBadge"></span><div><h3 id="stepTitle"></h3><p id="stepText"></p></div></div>
+    </div>
+  </div></section>
+
+  <!-- architecture -->
+  <section class="section" id="architecture"><div class="wrap">
+    <h2 data-i18n="arch_h"></h2>
+    <p class="intro" data-i18n="arch_p"></p>
+    <div class="arch">
+<svg viewBox="0 0 1000 790" role="img" data-i18n-aria="arch_alt" aria-label="Architecture of the six workflows around a shared Google Sheet">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7FA08A"/></marker></defs>
+  <rect class="dash" x="20" y="8" width="960" height="100" rx="18"/>
+  <text class="t2" x="500" y="34" data-i18n="a_br"></text>
+  <rect class="box plain" x="60" y="48" width="250" height="40" rx="10"/><text class="t1" x="185" y="74">🏬 B01</text>
+  <rect class="box plain" x="375" y="48" width="250" height="40" rx="10"/><text class="t1" x="500" y="74">🏬 B02</text>
+  <rect class="box plain" x="690" y="48" width="250" height="40" rx="10"/><text class="t1" x="815" y="74">🏬 B03</text>
+
+  <path class="link" d="M185 90V142" marker-end="url(#ah)"/>
+  <path class="link" d="M310 208H362" marker-end="url(#ah)"/>
+  <path class="link" d="M635 208H687" marker-end="url(#ah)"/>
+  <path class="link" d="M175 274V318" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <path class="link" d="M500 274V318" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <path class="link" d="M825 274V318" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <path class="link" d="M175 402V452" marker-end="url(#ah)"/>
+  <path class="link" d="M825 402V452" marker-end="url(#ah)"/>
+  <path class="link" d="M365 515H312" marker-end="url(#ah)"/>
+  <path class="link" d="M635 515H688" marker-end="url(#ah)"/>
+  <path class="link" d="M175 618V572" marker-end="url(#ah)"/>
+  <path class="link" d="M825 618V572" marker-end="url(#ah)"/>
+  <path class="link" d="M365 643H312" marker-end="url(#ah)"/>
+
+  <g class="node" data-wf="1" tabindex="0" role="button"><rect class="box wf" x="40" y="144" width="270" height="130" rx="16"/><text class="t1" x="175" y="176" data-i18n="a_w1"></text><text class="t2" x="175" y="206" data-i18n="a_w1a"></text><text class="t2" x="175" y="228" data-i18n="a_w1b"></text><text class="t2" x="175" y="250" data-i18n="a_w1c"></text></g>
+  <g class="node" data-wf="2" tabindex="0" role="button"><rect class="box wf" x="365" y="144" width="270" height="130" rx="16"/><text class="t1" x="500" y="176" data-i18n="a_w2"></text><text class="t2" x="500" y="206" data-i18n="a_w2a"></text><text class="t2" x="500" y="228" data-i18n="a_w2b"></text><text class="t2" x="500" y="250" data-i18n="a_w2c"></text></g>
+  <g class="node" data-wf="3" tabindex="0" role="button"><rect class="box wf3" x="690" y="144" width="270" height="130" rx="16"/><text class="t1" x="825" y="176" data-i18n="a_w3"></text><text class="t2" x="825" y="206" data-i18n="a_w3a"></text><text class="t2" x="825" y="228" data-i18n="a_w3b"></text><text class="t2" x="825" y="250" data-i18n="a_w3c"></text></g>
+
+  <rect class="box db" x="40" y="320" width="920" height="82" rx="16"/>
+  <text class="t1" x="500" y="354" data-i18n="a_db"></text><text class="t2" x="500" y="382" style="font-family:var(--f-mono)" data-i18n="a_dbt"></text>
+
+  <g class="node" data-wf="4" tabindex="0" role="button"><rect class="box wf" x="40" y="454" width="270" height="118" rx="16"/><text class="t1" x="175" y="486" data-i18n="a_w4"></text><text class="t2" x="175" y="516" data-i18n="a_w4a"></text><text class="t2" x="175" y="538" data-i18n="a_w4b"></text></g>
+  <rect class="box db" x="365" y="454" width="270" height="118" rx="16"/><text class="t1" x="500" y="486" data-i18n="a_rag"></text><text class="t2" x="500" y="516" data-i18n="a_ragl"></text>
+  <g class="node" data-wf="5" tabindex="0" role="button"><rect class="box wf" x="690" y="454" width="270" height="118" rx="16"/><text class="t1" x="825" y="486" data-i18n="a_w5"></text><text class="t2" x="825" y="516" data-i18n="a_w5a"></text><text class="t2" x="825" y="538" data-i18n="a_w5b"></text></g>
+
+  <rect class="box plain" x="40" y="620" width="270" height="54" rx="14"/><text class="t1" x="175" y="653" data-i18n="a_mgr"></text>
+  <rect class="box plain" x="365" y="620" width="270" height="54" rx="14"/><text class="t1" x="500" y="653" data-i18n="a_dash"></text>
+  <rect class="box plain" x="690" y="620" width="270" height="54" rx="14"/><text class="t1" x="825" y="653" data-i18n="a_cust"></text>
+
+  <g class="node" data-wf="6" tabindex="0" role="button"><rect class="box" x="40" y="704" width="920" height="72" rx="16" style="fill:#FFF0ED;stroke:#E98B7C;stroke-dasharray:6 6"/><text class="t1" x="500" y="733" data-i18n="a_w6"></text><text class="t2" x="500" y="758" data-i18n="a_w6a"></text></g>
+
+  <g class="dotflow">
+    <circle r="4.5" fill="#1E9B52"><animateMotion dur="2.2s" repeatCount="indefinite" path="M185 90V142"/></circle>
+    <circle r="4.5" fill="#5B4BDB"><animateMotion dur="1.6s" begin=".4s" repeatCount="indefinite" path="M310 208H362"/></circle>
+    <circle r="4.5" fill="#F29A0B"><animateMotion dur="1.6s" begin=".9s" repeatCount="indefinite" path="M635 208H687"/></circle>
+    <circle r="4.5" fill="#2E9BD6"><animateMotion dur="2s" begin=".2s" repeatCount="indefinite" path="M500 274V318"/></circle>
+    <circle r="4.5" fill="#2E9BD6"><animateMotion dur="2s" begin="1s" repeatCount="indefinite" path="M825 318V274"/></circle>
+    <circle r="4.5" fill="#1E9B52"><animateMotion dur="2.4s" begin=".6s" repeatCount="indefinite" path="M175 402V452"/></circle>
+    <circle r="4.5" fill="#1E9B52"><animateMotion dur="2.4s" begin="1.3s" repeatCount="indefinite" path="M825 402V452"/></circle>
+    <circle r="4.5" fill="#E4412C"><animateMotion dur="2s" begin=".3s" repeatCount="indefinite" path="M175 618V572"/></circle>
+    <circle r="4.5" fill="#E4412C"><animateMotion dur="2s" begin="1.1s" repeatCount="indefinite" path="M825 618V572"/></circle>
+  </g>
+</svg>
+    </div>
+  </div></section>
+
+  <!-- workflow explorer -->
+  <section class="section" id="workflows"><div class="wrap">
+    <h2 data-i18n="wf_h"></h2>
+    <div class="wfx">
+      <div class="wf-list" id="wfList" role="tablist" data-i18n-aria="wf_h" aria-label="Workflows"></div>
+      <div class="wf-detail" id="wfDetail" role="tabpanel" aria-live="polite"></div>
+    </div>
+  </div></section>
+
+  <!-- db -->
+  <section class="section"><div class="wrap">
+    <h2 data-i18n="db_h"></h2>
+    <p class="intro" data-i18n="db_p"></p>
+    <div class="matrix-wrap"><table class="matrix" id="matrix"></table></div>
+  </div></section>
+
+  <!-- human in the loop -->
+  <section class="section"><div class="wrap human">
+    <div>
+      <h2 data-i18n="human_h"></h2>
+      <p class="intro" data-i18n="human_p"></p>
+    </div>
+    <div>
+      <div class="mail" id="mail" dir="auto">
+        <div class="subj" id="mailSubj"></div>
+        <p id="mailBody"></p>
+        <div class="btns"><span class="mb ok" id="mbOk"></span><span class="mb no" id="mbNo"></span></div>
+        <div class="stat-row"><span id="st1"></span><span id="st2"></span><span id="st3"></span></div>
+      </div>
+      <p class="mail-cap" data-i18n="mail_cap"></p>
+    </div>
+  </div></section>
+
+  <!-- stack -->
+  <section class="section"><div class="wrap">
+    <h2 data-i18n="stack_h"></h2>
+    <div class="stack" id="stack"></div>
+    <div class="end-cta">
+      <div><h2 data-i18n="end_h"></h2><p data-i18n="end_p"></p></div>
+      <div class="cta-row" style="margin:0"><button class="btn primary" data-go="manager" data-i18n="cta_manager"></button><button class="btn" data-go="customer" data-i18n="cta_customer"></button></div>
+    </div>
+  </div></section>
+</section>
+
+<!-- ================= MANAGER ================= -->
+<section class="panel" id="panel-manager" role="tabpanel"><div class="wrap live-wrap" id="live-manager"></div></section>
+
+<!-- ================= CUSTOMER ================= -->
+<section class="panel" id="panel-customer" role="tabpanel"><div class="wrap live-wrap" id="live-customer"></div></section>
+
+<!-- ================= TEAM ================= -->
+<section class="panel" id="panel-team" role="tabpanel">
+  <div class="wrap team-wrap">
+    <h2 data-i18n="team_h"></h2>
+    <p class="sub" data-i18n="team_p"></p>
+    <div class="team" id="team"></div>
+  </div>
+</section>
+</main>
+
+<footer><span><span data-i18n="brand_name"></span> AI</span><span data-i18n="foot"></span></footer>
+
+<noscript><p style="padding:24px;position:relative;z-index:2">This site needs JavaScript to run the live demos.</p></noscript>
+
+<!-- ============================================================
+     SITE SETTINGS: edit this block only
+     1) Webhooks: leave empty to run that chat in demo mode.
+        Both must be on a PUBLISHED (active) n8n workflow and allow this site's origin (CORS).
+        Quick test without editing the file:  page.html?manager=URL&customer=URL
+     2) Team: add the missing LinkedIn links (Mohamed Atef, Arwa Atef).
+        work = workflow numbers each person built.
+     ============================================================ -->
+<script>
+const SITE_CONFIG = {
+  // Workflow 4 (AI Manager Assistant). POST { question, session_id } -> { answer }
+  MANAGER_WEBHOOK:  "",   // e.g. "https://YOUR-N8N-DOMAIN/webhook/ai-manager"
+  // Workflow 5 (Customer Assistant). POST { message_text, customer_id } -> { reply_text, action, cart_status }
+  CUSTOMER_WEBHOOK: "",   // e.g. "https://YOUR-N8N-DOMAIN/webhook/website-chat"
+  TEAM: [
+    { name:"Bishoy Saady",  lead:true, work:[1],   linkedin:"https://www.linkedin.com/in/bishoysaady/" },
+    { name:"Youssef Wael",  work:[2], site:true,   linkedin:"https://www.linkedin.com/in/youssef-wael-30a9a0401/" },
+    { name:"Ahmed Emad",    work:[3],              linkedin:"https://www.linkedin.com/in/ahmed-emad-mohammed-a5629341b/" },
+    { name:"Mohamed Atef",  work:[5],              linkedin:"" },
+    { name:"Arwa Atef",     work:[5],              linkedin:"" },
+    { name:"Ziad Elsawy",   work:[4,6],            linkedin:"https://www.linkedin.com/in/ziad-elsawy-1226b3323/" }
+  ]
+};
+</script>
+
+<script>
+(() => {
+'use strict';
+
+/* =============== helpers =============== */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch (e) {} },
+  del(k){ try { localStorage.removeItem(k); } catch (e) {} }
+};
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let lang = store.get('sfr.lang') || ((navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en');
+
+/* =============== copy (EN / AR) =============== */
+const D = {
+en: {
+  skip:"Skip to content", aria_sections:"Sections", brand_name:"SmartFood Rescue",
+  nav_project:"Project", nav_manager:"Manager live", nav_customer:"Customer live", nav_team:"Team",
+  hero_h1:"Every product near expiry gets a second chance.",
+  hero_lead:"SmartFood Rescue AI watches the stock in three grocery branches, finds the food that will expire before it sells, and rescues it: move it to a branch that sells faster, discount it, or donate it. A manager approves every sensitive move.",
+  cta_manager:"Open the manager assistant", cta_customer:"Open the customer chat",
+  fact_branches:"branches", fact_workflows:"workflows", fact_channels:"customer channels", fact_sheet:"shared Google Sheet",
+  sim_caption:"Simulated stock, not live data", scene_alt:"Animated map of three grocery branches where an AI scans the shelves, finds food close to expiry, and sends it by truck to another branch, discounts it, or donates it",
+  hud_transfer:"Transferred", hud_discount:"Discounted", hud_donate:"Donated", fl_sold:"Sold",
+  problem_h:"Food expires on one shelf while another branch sells out.",
+  problem_p:"Chains throw food away every day because nobody compares expiry dates with how fast each branch sells. Here is one product from our test data.",
+  ex_title:"Cream cheese 500g at branch B01", ex_s1:"136 units", ex_s2:"3 days to expiry", ex_s3:"sells 3.3 per day",
+  ex_replay:"Replay", ex_alt:"The 136 units split into 10 to discount, 50 to transfer and 76 to donate",
+  ex_before:"About 10 units will sell in time. The other 126 would be thrown away.",
+  ex_after:"The AI plan covers every unit: discount what sells here, transfer what another branch can sell, donate the rest.",
+  ex_ex:"Example split",
+  lg_sells:"Sells here in time", lg_expire:"Would expire", lg_discount:"Discount", lg_transfer:"Transfer", lg_donate:"Donate",
+  sg_discount:"Discount 10", sg_transfer:"Transfer 50", sg_donate:"Donate 76",
+  act_h:"Three ways to rescue food",
+  act_transfer_t:"Transfer", act_transfer_p:"Send units to a branch that sells them faster. The system never sends a branch more than it can sell before expiry.", act_transfer_w:"Approved by the central manager.",
+  act_discount_t:"Discount", act_discount_p:"Cut the price where the product already is. The percentage follows the clock: 40% within 3 days, 30% within 7 days, otherwise 20%.", act_discount_w:"Approved by the branch manager.",
+  act_donate_t:"Donate", act_donate_p:"Take out units that cannot sell anywhere before they expire, and keep a record of the donation.", act_donate_w:"Approved by the branch manager.",
+  life_h:"From detection to follow-up",
+  l1:"Detect", d1:"Workflow 1 scans the three branches and flags products that are likely to expire unsold.",
+  l2:"Decide", d2:"Workflow 2 asks Gemini for a plan. Code then checks every action before it is logged.",
+  l3:"Approve", d3:"The right manager gets an email with Approve and Reject buttons. Nothing moves until they answer.",
+  l4:"Execute", d4:"Workflow 3 updates stock batch by batch, writes the audit log and tells the managers.",
+  l5:"Follow up", d5:"Two weeks later, sell-through is measured. Weak results are escalated and a weekly report is built.",
+  arch_h:"How the pieces connect", arch_p:"Six workflows share one Google Sheet. Select a block to read what it does.", arch_alt:"Architecture of the six workflows around a shared Google Sheet",
+  a_br:"3 branches, branch_id on every record",
+  a_w1:"Workflow 1", a_w1a:"Inventory intelligence", a_w1b:"Loops over the 3 branches", a_w1c:"Flags high-risk products",
+  a_w2:"Workflow 2", a_w2a:"Rescue strategy", a_w2b:"AI plan: transfer, discount, donate", a_w2c:"Code validates, manager approves",
+  a_w3:"Workflow 3", a_w3a:"Execution and follow-up", a_w3b:"Runs approved actions", a_w3c:"Sheets, audit log, reports",
+  a_db:"Google Sheets: shared database", a_dbt:"inventory  sales_history  branches  products  rescue_log  audit_log  error_log  reports  carts  orders",
+  a_w4:"Workflow 4", a_w4a:"AI manager assistant", a_w4b:"Telegram and website chat",
+  a_rag:"Knowledge base", a_ragl:"Rules, docs, FAQ",
+  a_w5:"Workflow 5", a_w5a:"Customer assistant", a_w5b:"5 channels, one assistant",
+  a_mgr:"All managers", a_dash:"Dashboard (Looker Studio)", a_cust:"Customers",
+  a_w6:"Workflow 6: Error handling", a_w6a:"Catches any failure in the other workflows, logs it to error_log, alerts the admin",
+  wf_h:"The six workflows", wf_does:"What it does", wf_reads:"Reads", wf_writes:"Writes", wf_none:"Nothing, it hands off",
+  db_h:"One shared database", db_p:"Every workflow reads and writes the same Google Sheet, so each one always sees the others' work. Select a workflow to highlight the tabs it uses.", db_tab:"Sheet tab",
+  human_h:"Gemini suggests, code checks, a manager decides.",
+  human_p:"A rescue changes real stock, so nothing sensitive runs on the AI's word alone. This is the email a manager receives for each action. Their answer updates the log and releases the action.",
+  mail_subj:"Rescue RSC-20261206-B01-P011: approval needed (transfer)",
+  mail_body:"The AI suggests: transfer 50 x Cream cheese 500g (P011) at branch B01 -> B02. Branch B02 sells it fast enough to clear these units before expiry.",
+  mail_ok:"Approve", mail_no:"Reject", st_pending:"Pending", st_approved:"Approved", st_executed:"Executed", mail_cap:"Example email",
+  stack_h:"What it is built with", end_h:"See it work.", end_p:"Ask the manager assistant about stock, or place an order as a customer. Every step shows up in the execution feed.",
+  lv_connect:"Connect webhook", lv_save:"Save", lv_demo:"Use demo mode", lv_url:"Webhook URL", lv_send:"Send",
+  lv_hint:"Paste the production URL of the webhook from your published n8n workflow. It is saved in this browser only.",
+  lv_pill_demo:"Demo mode", lv_pill_set:"Webhook set", lv_pill_ok:"Connected", lv_pill_err:"Can't reach webhook",
+  lv_demo_note:"Demo mode: no webhook is connected, so replies are simulated. Connect your n8n webhook to answer from the real sheets.",
+  lv_err:"Couldn't reach the webhook. Check the URL, that the workflow is published, and that CORS allows this site.",
+  feed_h:"Execution", feed_idle:"Waiting for a message", feed_running:"Running", feed_done:"Finished in", feed_stop:"Stopped at",
+  feed_expected:"Expected path", feed_live:"Live trace",
+  feed_tip_expected:"These are the workflow's nodes in their real order. To show what actually ran, return a trace field from the webhook.",
+  feed_tip_live:"Nodes reported by the workflow for this message.",
+  feed_empty:"Send a message to watch the workflow run, node by node.", raw_h:"Raw response", demo_chip:"Demo reply",
+  manager_title:"Manager assistant", manager_sub:"Ask about stock and weekly sales across B01, B02 and B03. Answers come from Workflow 4.",
+  manager_about_h:"What it does", manager_about_p:"Managers ask in plain language, in Arabic or English, and get answers based on the current inventory and sales sheets.",
+  manager_how_h:"How it answers", manager_how_1:"n8n receives the question from this page or from Telegram.", manager_how_2:"It reads the live inventory and weekly sales from Google Sheets.", manager_how_3:"Gemini answers in your language and remembers the conversation for this session.",
+  manager_wf:"See Workflow 4", manager_ph:"Ask about stock or sales", manager_empty:"Ask a question, then watch the nodes run on the right.",
+  manager_s1:"How many units of P011 are in B01?", manager_s2:"Which branch sold the most last week?", manager_s3:"Compare sales of P001 between branches",
+  demo_manager:"This is a simulated answer. Connect the manager webhook to get real numbers from the inventory and sales sheets.",
+  customer_title:"Customer assistant", customer_sub:"Chat as a customer: ask if a product is available, build a cart and place an order. Answers come from Workflow 5.",
+  customer_about_h:"What it does", customer_about_p:"One assistant serves Facebook, Instagram, WhatsApp, Telegram and the website. This page uses its website webhook.",
+  customer_how_h:"What happens to an order", customer_how_1:"Gemini turns the chat into an action: reply, update the cart, clear it, confirm, or call a person.", customer_how_2:"On confirm, the order is saved, stock is deducted and the branch manager gets a Telegram message to approve or reject.", customer_how_3:"Ask for a person at any time and the chat is handed to support.",
+  customer_wf:"See Workflow 5", customer_ph:"Write a message", customer_empty:"Start like a customer, then watch the nodes run on the right.",
+  customer_s1:"Do you have cream cheese?", customer_s2:"I want 2 cream cheese from branch B01", customer_s3:"Confirm my order", customer_s4:"I want to talk to a person",
+  act_reply:"Reply", act_cart:"Cart updated", act_confirm:"Order sent for approval", act_clear:"Cart cleared", act_human:"Handed to support", act_delivery_info:"Delivery details saved",
+  demo_reply:"Demo reply: I would check availability for you here. Connect the customer webhook for real answers.",
+  demo_cart:"Demo reply: I would add that to your cart.", demo_confirm:"Demo reply: I would save your order and ask the branch manager to approve it.",
+  demo_clear:"Demo reply: I would empty your cart.", demo_human:"Demo reply: I would pass this chat to a support agent.",
+  team_h:"The team", team_p:"Six students, one graduation project. Here is who built which workflow.",
+  tm_lead:"Team leader", tm_site:"Built this website", tm_li:"on LinkedIn", tm_built:"Workflow",
+  foot:"Graduation project 2026. Built with n8n."
+},
+ar: {
+  skip:"تخطَّ إلى المحتوى", aria_sections:"الأقسام", brand_name:"إنقاذ الغذاء الذكي",
+  nav_project:"المشروع", nav_manager:"المدير مباشر", nav_customer:"العميل مباشر", nav_team:"الفريق",
+  hero_h1:"كل منتج قرّب يخلص يستاهل فرصة تانية.",
+  hero_lead:"نظام إنقاذ الغذاء الذكي بيراقب المخزون في ثلاثة فروع بقالة، ويلاقي الأكل اللي هيخلص قبل ما يتباع، وينقذه: ننقله لفرع بيبيعه أسرع، أو نعمل عليه خصم، أو نتبرع بيه. وأي قرار حساس لازم مدير يوافق عليه.",
+  cta_manager:"افتح مساعد المدير", cta_customer:"افتح شات العميل",
+  fact_branches:"فروع", fact_workflows:"workflows", fact_channels:"قنوات للعملاء", fact_sheet:"Google Sheet مشترك",
+  sim_caption:"مخزون تجريبي، مش بيانات حقيقية", scene_alt:"خريطة متحركة لثلاثة فروع بقالة، الـ AI بيفحص الأرفف ويلاقي الأكل القريب من الانتهاء، ويبعته بعربية لفرع تاني أو يعمل عليه خصم أو يتبرع بيه",
+  hud_transfer:"اتحوّل", hud_discount:"اتخصم", hud_donate:"اتبرع بيه", fl_sold:"اتباع",
+  problem_h:"الأكل بيخلص صلاحيته في فرع، والفرع التاني بيخلّص كميته.",
+  problem_p:"السلاسل بترمي أكل كل يوم لأن محدش بيقارن تواريخ الانتهاء بسرعة البيع في كل فرع. ده منتج واحد من بيانات الاختبار.",
+  ex_title:"كريم تشيز 500 جم في فرع B01", ex_s1:"136 وحدة", ex_s2:"باقي 3 أيام", ex_s3:"بيتباع 3.3 في اليوم",
+  ex_replay:"إعادة", ex_alt:"136 وحدة متقسمة: 10 خصم، 50 تحويل، 76 تبرع",
+  ex_before:"حوالي 10 وحدات بس هتتباع في الوقت. الـ 126 الباقيين هيترموا.",
+  ex_after:"خطة الـ AI بتغطي كل وحدة: خصم على اللي يتباع هنا، وتحويل للي فرع تاني يقدر يبيعه، وتبرع بالباقي.",
+  ex_ex:"مثال للتقسيم",
+  lg_sells:"بيتباع هنا في الوقت", lg_expire:"كان هيخلص", lg_discount:"خصم", lg_transfer:"تحويل", lg_donate:"تبرع",
+  sg_discount:"خصم 10", sg_transfer:"تحويل 50", sg_donate:"تبرع 76",
+  act_h:"ثلاث طرق لإنقاذ الأكل",
+  act_transfer_t:"تحويل", act_transfer_p:"نبعت الوحدات لفرع بيبيعها أسرع. النظام عمره ما بيبعت لفرع أكتر من اللي يقدر يبيعه قبل الانتهاء.", act_transfer_w:"بيوافق عليه المدير المركزي.",
+  act_discount_t:"خصم", act_discount_p:"نخفّض السعر في الفرع اللي فيه المنتج. النسبة بتتحدد حسب الوقت: 40% لو باقي 3 أيام أو أقل، 30% لو باقي 7 أيام، وغير كده 20%.", act_discount_w:"بيوافق عليه مدير الفرع.",
+  act_donate_t:"تبرع", act_donate_p:"بنسحب الوحدات اللي مش هتتباع في أي فرع قبل الانتهاء، ونسجّل التبرع.", act_donate_w:"بيوافق عليه مدير الفرع.",
+  life_h:"من الاكتشاف للمتابعة",
+  l1:"اكتشاف", d1:"الـ Workflow 1 بيفحص الفروع الثلاثة ويعلّم المنتجات اللي ممكن تخلص من غير ما تتباع.",
+  l2:"قرار", d2:"الـ Workflow 2 بيطلب من Gemini خطة، وبعدها كود بيراجع كل إجراء قبل ما يتسجل.",
+  l3:"موافقة", d3:"المدير المسؤول بيوصله إيميل فيه زرار موافقة وزرار رفض. مفيش حاجة بتتحرك قبل رده.",
+  l4:"تنفيذ", d4:"الـ Workflow 3 بيحدّث المخزون دفعة دفعة، ويكتب سجل المراجعة، ويبلّغ المديرين.",
+  l5:"متابعة", d5:"بعد أسبوعين بنقيس نسبة اللي اتباع. النتايج الضعيفة بتتصعّد وبيتعمل تقرير أسبوعي.",
+  arch_h:"إزاي الأجزاء متوصلة", arch_p:"ستة workflows بيشتغلوا على Google Sheet واحد. اضغط على أي مربع تقرا هو بيعمل إيه.", arch_alt:"معمارية الستة workflows حوالين Google Sheet مشترك",
+  a_br:"3 فروع، وكل سجل فيه branch_id",
+  a_w1:"Workflow 1", a_w1a:"ذكاء المخزون", a_w1b:"بيلف على الفروع الثلاثة", a_w1c:"بيعلّم المنتجات الخطرة",
+  a_w2:"Workflow 2", a_w2a:"استراتيجية الإنقاذ", a_w2b:"خطة AI: تحويل، خصم، تبرع", a_w2c:"كود بيراجع ومدير بيوافق",
+  a_w3:"Workflow 3", a_w3a:"التنفيذ والمتابعة", a_w3b:"بينفّذ القرارات الموافق عليها", a_w3c:"شيتات، سجل مراجعة، تقارير",
+  a_db:"Google Sheets: قاعدة البيانات المشتركة", a_dbt:"inventory  sales_history  branches  products  rescue_log  audit_log  error_log  reports  carts  orders",
+  a_w4:"Workflow 4", a_w4a:"مساعد المدير بالـ AI", a_w4b:"تليجرام وشات الموقع",
+  a_rag:"قاعدة المعرفة", a_ragl:"قواعد، مستندات، أسئلة شائعة",
+  a_w5:"Workflow 5", a_w5a:"مساعد العميل", a_w5b:"5 قنوات، مساعد واحد",
+  a_mgr:"كل المديرين", a_dash:"لوحة المتابعة (Looker Studio)", a_cust:"العملاء",
+  a_w6:"Workflow 6: معالجة الأخطاء", a_w6a:"بيلقط أي فشل في الـ workflows التانية، ويسجّله في error_log، وينبّه الأدمن",
+  wf_h:"الستة workflows", wf_does:"بيعمل إيه", wf_reads:"بيقرا من", wf_writes:"بيكتب في", wf_none:"مفيش، بيسلّم للي بعده",
+  db_h:"قاعدة بيانات واحدة مشتركة", db_p:"كل workflow بيقرا ويكتب في نفس الـ Google Sheet، فكل واحد دايمًا شايف شغل التاني. اختار workflow عشان تبرز التابات اللي بيستخدمها.", db_tab:"تاب الشيت",
+  human_h:"Gemini بيقترح، والكود بيراجع، والمدير بيقرر.",
+  human_p:"الإنقاذ بيغيّر مخزون حقيقي، فمفيش حاجة حساسة بتتنفذ على كلام الـ AI لوحده. ده الإيميل اللي بيوصل للمدير لكل إجراء. رده بيحدّث السجل ويسمح للإجراء يتنفذ.",
+  mail_subj:"Rescue RSC-20261206-B01-P011: مطلوب موافقة (تحويل)",
+  mail_body:"الـ AI بيقترح: تحويل 50 وحدة من كريم تشيز 500 جم (P011) من فرع B01 إلى B02. فرع B02 بيبيعه بسرعة تكفي يخلّص الوحدات دي قبل الانتهاء.",
+  mail_ok:"موافقة", mail_no:"رفض", st_pending:"في الانتظار", st_approved:"تمت الموافقة", st_executed:"اتنفذ", mail_cap:"مثال لإيميل",
+  stack_h:"اتبنى بإيه", end_h:"شوفه وهو شغال.", end_p:"اسأل مساعد المدير عن المخزون، أو اعمل طلب كأنك عميل. وكل خطوة بتظهر في سجل التنفيذ.",
+  lv_connect:"وصّل الـ webhook", lv_save:"حفظ", lv_demo:"استخدم النسخة التجريبية", lv_url:"رابط الـ webhook", lv_send:"إرسال",
+  lv_hint:"الصق رابط الـ webhook (Production) من الـ workflow المنشور في n8n. بيتحفظ في المتصفح ده بس.",
+  lv_pill_demo:"نسخة تجريبية", lv_pill_set:"الرابط متسجل", lv_pill_ok:"متصل", lv_pill_err:"مش قادر أوصل للـ webhook",
+  lv_demo_note:"نسخة تجريبية: مفيش webhook متوصل، فالردود محاكاة. وصّل الـ webhook بتاع n8n عشان الإجابات تيجي من الشيتات الحقيقية.",
+  lv_err:"معرفتش أوصل للـ webhook. اتأكد من الرابط، وإن الـ workflow منشور، وإن CORS بيسمح للموقع ده.",
+  feed_h:"التنفيذ", feed_idle:"مستني رسالة", feed_running:"شغّال", feed_done:"خلص في", feed_stop:"وقف عند",
+  feed_expected:"المسار المتوقع", feed_live:"تتبّع حي",
+  feed_tip_expected:"دي نودز الـ workflow بترتيبها الحقيقي. ولو عايز تعرض اللي اشتغل فعلًا، رجّع حقل trace من الـ webhook.",
+  feed_tip_live:"النودز اللي الـ workflow بلّغ عنها للرسالة دي.",
+  feed_empty:"ابعت رسالة وشوف الـ workflow وهو بيشتغل نود نود.", raw_h:"الرد الخام", demo_chip:"رد تجريبي",
+  manager_title:"مساعد المدير", manager_sub:"اسأل عن المخزون والمبيعات الأسبوعية في B01 وB02 وB03. الإجابات من Workflow 4.",
+  manager_about_h:"بيعمل إيه", manager_about_p:"المدير بيسأل بلغته، عربي أو إنجليزي، ويجيله رد مبني على شيتات المخزون والمبيعات الحالية.",
+  manager_how_h:"بيجاوب إزاي", manager_how_1:"n8n بيستقبل السؤال من الصفحة دي أو من تليجرام.", manager_how_2:"بيقرا المخزون والمبيعات الأسبوعية من Google Sheets.", manager_how_3:"Gemini بيرد بلغتك وبيفتكر المحادثة طول الجلسة.",
+  manager_wf:"شوف Workflow 4", manager_ph:"اسأل عن المخزون أو المبيعات", manager_empty:"اسأل سؤال وبعدين شوف النودز وهي بتشتغل على اليمين.",
+  manager_s1:"كام وحدة من P011 في B01؟", manager_s2:"أنهي فرع باع أكتر الأسبوع اللي فات؟", manager_s3:"قارن مبيعات P001 بين الفروع",
+  demo_manager:"دي إجابة تجريبية. وصّل webhook المدير عشان تاخد أرقام حقيقية من شيتات المخزون والمبيعات.",
+  customer_title:"مساعد العميل", customer_sub:"اتكلم كأنك عميل: اسأل المنتج متاح ولا لأ، كوّن سلة، واعمل طلب. الإجابات من Workflow 5.",
+  customer_about_h:"بيعمل إيه", customer_about_p:"مساعد واحد بيخدم فيسبوك وإنستجرام وواتساب وتليجرام والموقع. الصفحة دي بتستخدم الـ webhook بتاع الموقع.",
+  customer_how_h:"إيه اللي بيحصل للطلب", customer_how_1:"Gemini بيحوّل الشات لإجراء: رد، أو تحديث السلة، أو مسحها، أو تأكيد، أو تحويل لموظف.", customer_how_2:"لما تأكّد، الطلب بيتسجل، والمخزون بيتخصم منه، ومدير الفرع بتوصله رسالة تليجرام يوافق أو يرفض.", customer_how_3:"اطلب موظف في أي وقت والشات بيتحوّل للدعم.",
+  customer_wf:"شوف Workflow 5", customer_ph:"اكتب رسالة", customer_empty:"ابدأ كأنك عميل وبعدين شوف النودز وهي بتشتغل على اليمين.",
+  customer_s1:"عندكم كريم تشيز؟", customer_s2:"عايز اتنين كريم تشيز من فرع B01", customer_s3:"أكّد طلبي", customer_s4:"عايز أكلم موظف",
+  act_reply:"رد", act_cart:"السلة اتحدّثت", act_confirm:"الطلب اتبعت للموافقة", act_clear:"السلة اتمسحت", act_human:"اتحوّل للدعم", act_delivery_info:"بيانات التوصيل اتسجلت",
+  demo_reply:"رد تجريبي: هنا هتشيك لك على التوفر. وصّل webhook العميل عشان الإجابات تبقى حقيقية.",
+  demo_cart:"رد تجريبي: هضيف ده للسلة بتاعتك.", demo_confirm:"رد تجريبي: هسجّل طلبك وأطلب من مدير الفرع يوافق عليه.",
+  demo_clear:"رد تجريبي: هفضّي السلة بتاعتك.", demo_human:"رد تجريبي: هحوّل الشات ده لموظف دعم.",
+  team_h:"الفريق", team_p:"ستة طلاب ومشروع تخرج واحد. وده اللي عمل كل workflow.",
+  tm_lead:"قائد الفريق", tm_site:"عمل الموقع ده", tm_li:"على LinkedIn", tm_built:"Workflow",
+  foot:"مشروع تخرج 2026. اتبنى بـ n8n."
+}
+};
+const t = k => (D[lang] && D[lang][k] != null) ? D[lang][k] : (D.en[k] != null ? D.en[k] : k);
+const L2 = (en, ar) => ({en, ar});
+const pick = o => (o && typeof o === 'object' && 'en' in o) ? (lang === 'ar' ? o.ar : o.en) : o;
+
+/* =============== workflow data =============== */
+const SHEET_TABS = ['inventory','sales_history','branches','products','rescue_log','audit_log','error_log','reports','carts','orders'];
+const USES = {
+  inventory:[1,2,3,4,5], sales_history:[1,2,3,4], branches:[2,3,5], products:[2,3,5],
+  rescue_log:[2,3], audit_log:[3], reports:[3], error_log:[2,5,6], carts:[5], orders:[5]
+};
+const WF = [
+ { n:1, name:L2("Inventory intelligence","ذكاء المخزون"),
+   sum:L2("Scans every branch and flags the products likely to expire before they sell.","بيفحص كل فرع ويعلّم المنتجات اللي ممكن تخلص قبل ما تتباع."),
+   does:{en:["Loops over the three branches","Compares expiry dates with how fast each product sells","Classifies high-risk products","Hands each one to Workflow 2, sending the branch and product"],
+         ar:["بيلف على الفروع الثلاثة","بيقارن تواريخ الانتهاء بسرعة بيع كل منتج","بيصنّف المنتجات عالية الخطورة","بيسلّم كل منتج لـ Workflow 2 ومعاه الفرع والمنتج"]},
+   reads:["inventory","sales_history"], writes:[] },
+ { n:2, name:L2("Rescue strategy","استراتيجية الإنقاذ"),
+   sum:L2("Turns each high-risk product into a rescue plan and gets it approved.","بيحوّل كل منتج خطر لخطة إنقاذ ويجيب لها موافقة."),
+   does:{en:["Reads stock, sales, branches and product names","Works out how many units each branch can still sell before expiry","Asks Gemini for a plan that covers every unit: discount, transfer or donate","Code validates the plan: allowed actions, quantities, and transfer limits","Logs one row per action in rescue_log","Emails the right manager with Approve and Reject buttons and waits for the answer","Marks the row approved or rejected, then calls Workflow 3"],
+         ar:["بيقرا المخزون والمبيعات والفروع وأسماء المنتجات","بيحسب كل فرع يقدر يبيع كام وحدة قبل الانتهاء","بيطلب من Gemini خطة تغطي كل وحدة: خصم أو تحويل أو تبرع","كود بيراجع الخطة: الإجراءات المسموحة والكميات وحدود التحويل","بيسجّل صف لكل إجراء في rescue_log","بيبعت للمدير المناسب إيميل فيه موافقة ورفض ويستنى الرد","بيعلّم الصف موافق عليه أو مرفوض وبعدين ينده Workflow 3"]},
+   reads:["inventory","sales_history","branches","products"], writes:["rescue_log","error_log"] },
+ { n:3, name:L2("Execution and follow-up","التنفيذ والمتابعة"),
+   sum:L2("Carries out approved rescues and checks whether they worked.","بينفّذ الإنقاذات الموافق عليها ويشوف نجحت ولا لأ."),
+   does:{en:["Every 15 minutes, picks up rows marked approved in rescue_log","Checks the approver's role and the live, non-expired stock","Uses first-expiry-first-out batches","Discount: 40% within 3 days, 30% within 7, otherwise 20%. Donate removes stock. Transfer moves batches between branches","Writes the audit log and notifies the managers","Daily at 08:00: measures sell-through after 14 days, escalates weak results, reminds on stale approvals and builds the weekly report"],
+         ar:["كل 15 دقيقة بيلقط الصفوف الموافق عليها في rescue_log","بيتأكد من صلاحية المدير الموافق ومن المخزون الحي غير المنتهي","بيشتغل بنظام الأقرب انتهاء الأول","الخصم: 40% لو باقي 3 أيام أو أقل، 30% لحد 7، وغير كده 20%. التبرع بيسحب المخزون. التحويل بينقل الدفعات بين الفروع","بيكتب سجل المراجعة وبيبلّغ المديرين","كل يوم الساعة 8 الصبح: بيقيس نسبة اللي اتباع بعد 14 يوم، ويصعّد النتايج الضعيفة، ويفكّر بالموافقات المتأخرة، ويبني التقرير الأسبوعي"]},
+   reads:["rescue_log","inventory","branches","products","sales_history"], writes:["inventory","rescue_log","audit_log","reports"] },
+ { n:4, name:L2("AI manager assistant","مساعد المدير بالـ AI"),
+   sum:L2("Managers ask about stock and sales in plain language, in Telegram or on this site.","المديرين بيسألوا عن المخزون والمبيعات بلغتهم، من تليجرام أو من الموقع ده."),
+   does:{en:["Receives the question from Telegram or from the website webhook","Reads current inventory and weekly sales","A Gemini agent answers in the language the manager used","Keeps a chat memory for each session","Says so when the answer is not in the data"],
+         ar:["بيستقبل السؤال من تليجرام أو من webhook الموقع","بيقرا المخزون الحالي والمبيعات الأسبوعية","وكيل Gemini بيرد بنفس لغة المدير","بيحتفظ بذاكرة محادثة لكل جلسة","بيقول صراحة لو الإجابة مش في البيانات"]},
+   reads:["inventory","sales_history"], writes:[] },
+ { n:5, name:L2("Customer assistant","مساعد العميل"),
+   sum:L2("Customers chat on Facebook, Instagram, WhatsApp, Telegram or the website to ask about products and place orders.","العملاء بيتكلموا من فيسبوك وإنستجرام وواتساب وتليجرام والموقع، يسألوا عن المنتجات ويعملوا طلبات."),
+   does:{en:["Reads the message from any of the five channels","Checks products, stock per branch and the customer's cart","Gemini turns the chat into an action: reply, update cart, clear cart, confirm order, delivery details, or call a person","On confirm: saves the order, deducts stock and asks the branch manager on Telegram to approve or reject","A rejection asks for a reason and restores the stock","Approved orders pass delivery details to the branch","A human handoff alerts a support agent and forwards the chat","Failed deliveries are written to error_log"],
+         ar:["بيقرا الرسالة من أي قناة من الخمسة","بيشيك على المنتجات والمخزون في كل فرع وسلة العميل","Gemini بيحوّل الشات لإجراء: رد، تحديث السلة، مسحها، تأكيد الطلب، بيانات التوصيل، أو استدعاء موظف","عند التأكيد: بيسجّل الطلب ويخصم المخزون ويطلب من مدير الفرع على تليجرام يوافق أو يرفض","لو اترفض بيسأل عن السبب ويرجّع المخزون","الطلبات الموافق عليها بتمرّر بيانات التوصيل للفرع","التحويل لموظف بينبّه agent الدعم ويحوّل له الشات","أي رسالة فشلت في الإرسال بتتسجل في error_log"]},
+   reads:["products","inventory","branches","carts","orders"], writes:["carts","orders","inventory","error_log"] },
+ { n:6, name:L2("Error handling","معالجة الأخطاء"),
+   sum:L2("Any failure in the other workflows is caught, logged and escalated.","أي فشل في الـ workflows التانية بيتلقط ويتسجل ويتصعّد."),
+   does:{en:["Starts when another workflow fails","Builds an error record: workflow, node and message","Classifies it as temporary (timeouts, rate limits, server errors) or critical","Logs it to error_log","Temporary: waits 60 seconds, then sends a recovery notice","Critical: emails the admin right away with a link to the execution"],
+         ar:["بيبدأ لما أي workflow تاني يفشل","بيكوّن سجل خطأ: الـ workflow والنود والرسالة","بيصنّفه مؤقت (timeout أو rate limit أو خطأ سيرفر) أو حرج","بيسجّله في error_log","المؤقت: بيستنى 60 ثانية وبعدين يبعت إشعار استرجاع","الحرج: بيبعت للأدمن إيميل فورًا ومعاه رابط التنفيذ"]},
+   reads:[], writes:["error_log"] }
+];
+/* short step names for the team cards (the "shape" of each workflow) */
+const CHAIN = {
+  1:{en:['3 branches','Risk and demand check','Classify high-risk','Send to Workflow 2'], ar:['3 فروع','فحص الخطر والطلب','تصنيف الخطر','إرسال لـ Workflow 2']},
+  2:{en:['Read sheets','Build context','Gemini plan','Validate','Log to sheet','Manager approves','Call Workflow 3'], ar:['قراءة الشيتات','تجهيز السياق','خطة Gemini','مراجعة','تسجيل','موافقة المدير','نداء Workflow 3']},
+  3:{en:['Every 15 min','Approved rows','Check stock','Execute','Update sheets','Audit and notify'], ar:['كل 15 دقيقة','الصفوف الموافق عليها','فحص المخزون','تنفيذ','تحديث الشيتات','مراجعة وإشعار']},
+  4:{en:['Telegram or web','Read stock and sales','Gemini agent','Answer'], ar:['تليجرام أو ويب','قراءة المخزون والمبيعات','وكيل Gemini','الإجابة']},
+  5:{en:['5 channels','Read message','Gemini action','Cart or order','Notify manager','Reply'], ar:['5 قنوات','قراءة الرسالة','إجراء Gemini','سلة أو طلب','إشعار المدير','الرد']},
+  6:{en:['Error trigger','Classify','Log','Alert admin'], ar:['حدوث خطأ','تصنيف','تسجيل','تنبيه الأدمن']}
+};
+const STACK = ['n8n','Google Sheets','Google Gemini','Gmail','Telegram','WhatsApp','Facebook and Instagram','Webhooks','Looker Studio'];
+const STACK_AR = ['n8n','Google Sheets','Google Gemini','Gmail','تليجرام','واتساب','فيسبوك وإنستجرام','Webhooks','Looker Studio'];
+const TEAM = (SITE_CONFIG.TEAM || []).slice();
+const initials = n => n.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase();
+const LI_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4v11.5H3zM9.5 9.75h3.8v1.6h.05c.55-1 1.9-2 3.9-2 4.1 0 4.75 2.7 4.75 6.2v5.7h-4v-5.05c0-1.2 0-2.75-1.7-2.75s-1.95 1.3-1.95 2.65v5.15h-4z"/></svg>';
+
+/* =============== i18n apply =============== */
+const renderers = [];
+function applyLang(){
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  $$('[data-i18n]').forEach(e => { e.textContent = t(e.dataset.i18n); });
+  $$('[data-i18n-ph]').forEach(e => { e.placeholder = t(e.dataset.i18nPh); });
+  $$('[data-i18n-aria]').forEach(e => { e.setAttribute('aria-label', t(e.dataset.i18nAria)); });
+  $('#langBtn').textContent = lang === 'ar' ? 'English' : 'العربية';
+  document.title = lang === 'ar' ? 'إنقاذ الغذاء الذكي AI' : 'SmartFood Rescue AI';
+  renderers.forEach(fn => fn());
+  placeInk();
+}
+
+/* =============== tabs / router =============== */
+const TABS = ['project','manager','customer','team'];
+let current = 'project';
+const hooks = { project:{}, manager:{}, customer:{}, team:{} };
+function placeInk(){
+  const b = $(`.tabs button[data-tab="${current}"]`), ink = $('#tabInk');
+  if (!b) return;
+  ink.style.left = b.offsetLeft + 'px';
+  ink.style.width = b.offsetWidth + 'px';
+}
+function showTab(name, updateHash = true){
+  if (!TABS.includes(name)) name = 'project';
+  const prev = current;
+  current = name;
+  $$('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + name));
+  $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  placeInk();
+  if (updateHash && location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  if (prev !== name && hooks[prev].leave) hooks[prev].leave();
+  if (hooks[name].enter) hooks[name].enter();
+}
+$$('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) showTab(g.dataset.go); });
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1), false));
+window.addEventListener('resize', placeInk);
+$('#langBtn').addEventListener('click', () => { lang = lang === 'ar' ? 'en' : 'ar'; store.set('sfr.lang', lang); applyLang(); });
+
+/* =============== hero scene: grocery branches, shelves, trucks =============== */
+function initScene(){
+  const cv = $('#scene'), wrap = $('#sceneWrap'), ctx = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1, raf = 0, running = false, last = 0, time = 0;
+  const C = { green:[30,155,82], citrus:[242,154,11], tomato:[228,65,44], berry:[91,75,219], sky:[46,155,214], lemon:[255,216,77] };
+  const rgba = (c,a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const mix = (a,b,k) => a.map((v,i) => Math.round(v + (b[i]-v) * k));
+  const lifeColor = l => l < .4 ? mix(C.tomato, C.citrus, l / .4) : mix(C.citrus, C.green, Math.min(1, (l - .4) / .35));
+  const FOOD = ['🥛','🧀','🍎','🍞','🥕','🍅','🥬','🍓','🥚','🍌'];
+  const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  const stations = [{id:'B01',x:.2,y:.4,door:'b'},{id:'B02',x:.8,y:.4,door:'b'},{id:'B03',x:.5,y:.8,door:'t'}];
+  const hub = {x:.5,y:.57}, don = {x:.5,y:.12};
+  const counts = {transfer:0, discount:0, donate:0};
+  const crates = [], slots = stations.map(() => [null,null,null,null]);
+  const coins = [], floats = [];
+  let es = 28, bw = 150, bh = 120, heartPulse = 0;
+  let scan = {i:0, phase:'idle', t:0};
+
+  const bld = i => ({cx:stations[i].x * W, cy:stations[i].y * H});
+  const geo = i => {
+    const {cx,cy} = bld(i), top = cy - bh/2, ah = bh * .27, it = top + ah, ih = bh - ah;
+    return {cx, cy, top, ah, it, ih, left:cx - bw/2, s1:it + ih*.5, s2:it + ih*.97};
+  };
+  const door = i => { const g = geo(i); return stations[i].door === 'b' ? {x:g.cx, y:g.top + bh + 4} : {x:g.cx, y:g.top - 4}; };
+  const hubPos = () => ({x:hub.x * W, y:hub.y * H});
+  const donPos = () => ({x:don.x * W, y:don.y * H});
+  const slotPos = (i,k) => { const g = geo(i); const dx = bw * .21; return {x:g.cx + (k % 2 ? dx : -dx), y:(k < 2 ? g.s1 : g.s2) - es * .62}; };
+
+  function spawn(i,k,life){
+    const c = { st:i, slot:k, emoji:FOOD[Math.floor(Math.random()*FOOD.length)], life: life ?? (.45 + Math.random()*.55), rate: 1 / (13 + Math.random()*10),
+      state:'shelf', q:0, t:0, x:0, y:0, tag:'', pop:1, seen:false, path:null, dist:0, total:0, dur:1.4, from:null, to:null, ctrl:null, action:null };
+    slots[i][k] = c; crates.push(c); const p = slotPos(i,k); c.x = p.x; c.y = p.y; return c;
+  }
+  function seed(){
+    crates.length = 0; slots.forEach(s => s.fill(null));
+    stations.forEach((_,i) => [0,1,2,3].forEach(k => { if (k < 3 || Math.random() < .5) spawn(i,k); }));
+    const pool = crates.slice().sort(() => Math.random() - .5);
+    pool.slice(0,3).forEach((c,n) => { c.life = .3 + n * .04; });
+  }
+  function resize(){
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = wrap.getBoundingClientRect();
+    W = Math.max(280, r.width); H = Math.max(280, r.height);
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    es = Math.max(18, W * .052); bw = W * .29; bh = W * .235;
+    draw();
+  }
+  const daysOf = c => Math.max(0, Math.round(c.life * 7));
+
+  function flag(c){ c.state = 'queued'; c.q = .75; c.seen = true; }
+  function startAction(c){
+    const r = Math.random();
+    let action = r < .42 ? 'transfer' : (r < .8 ? 'discount' : 'donate');
+    if (action === 'transfer'){
+      const opts = [];
+      stations.forEach((_,i) => { if (i !== c.st) slots[i].forEach((o,k) => { if (!o) opts.push([i,k]); }); });
+      if (!opts.length) action = 'discount';
+      else {
+        const [ti,tk] = opts[Math.floor(Math.random()*opts.length)], h = hubPos();
+        const pts = [door(c.st), h, door(ti)];
+        slots[c.st][c.slot] = null; slots[ti][tk] = c;
+        c.path = pts; c.seg = pts.slice(1).map((p,n) => Math.hypot(p.x - pts[n].x, p.y - pts[n].y));
+        c.total = c.seg.reduce((a,b) => a + b, 0); c.dist = 0; c.tst = ti; c.tslot = tk;
+        c.state = 'truck'; c.action = 'transfer'; c.dir = 1;
+        floats.push({x:c.x, y:c.y - es, txt:t('lg_transfer'), color:C.berry, t:0});
+        return;
+      }
+    }
+    if (action === 'discount'){
+      c.state = 'discount'; c.q = 1.25; c.tag = c.life < .2 ? '-40%' : '-30%';
+      floats.push({x:c.x, y:c.y - es, txt:t('lg_discount'), color:C.citrus, t:0});
+    } else {
+      slots[c.st][c.slot] = null;
+      c.from = {x:c.x, y:c.y}; c.to = donPos(); c.ctrl = {x:(c.from.x + c.to.x)/2 + (c.from.x < W/2 ? -1 : 1) * W * .12, y:Math.min(c.from.y, c.to.y) - H * .04};
+      c.state = 'fly'; c.action = 'donate'; c.t = 0; c.dur = 1.5;
+      floats.push({x:c.x, y:c.y - es, txt:t('lg_donate'), color:C.tomato, t:0});
+    }
+  }
+  function truckPos(c){
+    let d = Math.min(c.dist, c.total), n = 0;
+    while (n < c.seg.length - 1 && d > c.seg[n]){ d -= c.seg[n]; n++; }
+    const a = c.path[n], b = c.path[n+1], k = c.seg[n] ? d / c.seg[n] : 1;
+    c.dir = b.x - a.x >= 0 ? 1 : -1;
+    return {x:a.x + (b.x - a.x) * k, y:a.y + (b.y - a.y) * k};
+  }
+  function arrive(c){
+    if (c.action === 'transfer'){
+      c.st = c.tst; c.slot = c.tslot; const p = slotPos(c.st,c.slot); c.x = p.x; c.y = p.y;
+      c.state = 'shelf'; c.life = .97; c.action = null; c.seen = false; c.pop = 0;
+      counts.transfer++; floats.push({x:c.x, y:c.y - es, txt:'+1', color:C.green, t:0});
+    } else {
+      counts.donate++; heartPulse = 1; c.state = 'gone'; c.q = 1.6; c.action = null;
+    }
+    updateHud();
+  }
+  function sell(c){
+    counts.discount++; updateHud();
+    for (let i = 0; i < 8; i++) coins.push({x:c.x, y:c.y, vx:(Math.random()-.5)*80, vy:-40 - Math.random()*60, t:0});
+    floats.push({x:c.x, y:c.y - es, txt:t('fl_sold'), color:C.green, t:0});
+    slots[c.st][c.slot] = null; c.state = 'gone'; c.q = 1.4;
+  }
+  function respawn(c){
+    let st = c.st, k = c.slot;
+    if (slots[st][k]){ const free = []; stations.forEach((_,i) => slots[i].forEach((o,kk) => { if (!o) free.push([i,kk]); })); if (!free.length){ c.q = 1; return; } [st,k] = free[Math.floor(Math.random()*free.length)]; }
+    c.st = st; c.slot = k; slots[st][k] = c; const p = slotPos(st,k); c.x = p.x; c.y = p.y;
+    c.life = .85 + Math.random()*.15; c.rate = 1 / (13 + Math.random()*10); c.state = 'shelf'; c.seen = false; c.pop = 0;
+    c.emoji = FOOD[Math.floor(Math.random()*FOOD.length)];
+  }
+  function updateHud(){ $('#cTransfer').textContent = counts.transfer; $('#cDiscount').textContent = counts.discount; $('#cDonate').textContent = counts.donate; }
+
+  function update(dt){
+    time += dt;
+    // barcode scanner moves from branch to branch
+    scan.t += dt;
+    if (scan.phase === 'idle' && scan.t > .7){ scan.phase = 'beam'; scan.t = 0; }
+    else if (scan.phase === 'beam' && scan.t > .5){ scan.phase = 'sweep'; scan.t = 0; }
+    else if (scan.phase === 'sweep' && scan.t > 1.6){ scan.phase = 'idle'; scan.t = 0; scan.i = (scan.i + 1) % stations.length; }
+    const g = geo(scan.i), laserY = g.it + Math.min(1, scan.t / 1.6) * g.ih;
+    for (const c of crates){
+      if (c.pop < 1) c.pop = Math.min(1, c.pop + dt * 3);
+      if (c.state === 'shelf' || c.state === 'queued' || c.state === 'discount'){ const p = slotPos(c.st, c.slot); c.x = p.x; c.y = p.y; }
+      if (c.state === 'shelf'){
+        c.life = Math.max(.02, c.life - c.rate * dt);
+        if (scan.phase === 'sweep' && c.st === scan.i && !c.seen && c.y - es * .4 <= laserY){ if (c.life < .36) flag(c); else c.seen = true; }
+        if (scan.phase !== 'sweep') c.seen = false;
+      } else if (c.state === 'queued'){ c.q -= dt; if (c.q <= 0) startAction(c); }
+      else if (c.state === 'discount'){ c.q -= dt; if (c.q <= 0) sell(c); }
+      else if (c.state === 'truck'){ c.dist += dt * W * .46; const p = truckPos(c); c.x = p.x; c.y = p.y; if (c.dist >= c.total) arrive(c); }
+      else if (c.state === 'fly'){
+        c.t += dt / c.dur; const k = Math.min(1, c.t), u = 1 - k;
+        c.x = u*u*c.from.x + 2*u*k*c.ctrl.x + k*k*c.to.x; c.y = u*u*c.from.y + 2*u*k*c.ctrl.y + k*k*c.to.y;
+        if (c.t >= 1) arrive(c);
+      } else if (c.state === 'gone'){ c.q -= dt; if (c.q <= 0) respawn(c); }
+    }
+    floats.forEach(f => f.t += dt); coins.forEach(c => { c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 140 * dt; });
+    heartPulse = Math.max(0, heartPulse - dt * 1.5);
+    for (let i = floats.length - 1; i >= 0; i--) if (floats[i].t > 1.4) floats.splice(i,1);
+    for (let i = coins.length - 1; i >= 0; i--) if (coins[i].t > 1) coins.splice(i,1);
+  }
+
+  const rr = (x,y,w,h,r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x,y,w,h,r); else ctx.rect(x,y,w,h); };
+  const emoji = (txt,x,y,size) => { ctx.font = `${size}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt,x,y); };
+  function drawStore(i){
+    const g = geo(i), s = stations[i];
+    ctx.fillStyle = 'rgba(16,51,31,.10)'; ctx.beginPath(); ctx.ellipse(g.cx, g.top + bh + 6, bw*.5, bh*.07, 0, 0, Math.PI*2); ctx.fill();
+    rr(g.left, g.top, bw, bh, 12); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = scan.i === i && scan.phase !== 'idle' ? rgba(C.citrus,.95) : rgba(C.green,.55); ctx.stroke();
+    ctx.fillStyle = '#F2F9EE'; ctx.fillRect(g.left + 3, g.it, bw - 6, g.ih - 3);
+    // shelves
+    ctx.lineWidth = 3.5; ctx.strokeStyle = '#C9A06A'; ctx.lineCap = 'round';
+    [g.s1, g.s2].forEach(y => { ctx.beginPath(); ctx.moveTo(g.left + 8, y); ctx.lineTo(g.left + bw - 8, y); ctx.stroke(); });
+    // awning
+    const n = 8, sw = bw / n;
+    for (let k = 0; k < n; k++){
+      const x0 = g.left + k * sw; ctx.fillStyle = k % 2 ? '#fff' : '#E4412C';
+      ctx.beginPath(); ctx.moveTo(x0, g.top); ctx.lineTo(x0 + sw, g.top); ctx.lineTo(x0 + sw, g.it - sw*.35); ctx.arc(x0 + sw/2, g.it - sw*.35, sw/2, 0, Math.PI, false); ctx.closePath(); ctx.fill();
+    }
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(228,65,44,.5)'; ctx.strokeRect(g.left, g.top, bw, g.ah - 6);
+    // sign
+    const pw = bw * .36, ph = g.ah * .72; rr(g.cx - pw/2, g.top - ph*.62, pw, ph, 7); ctx.fillStyle = '#0D6838'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.max(11, W*.024)}px "JetBrains Mono",ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s.id, g.cx, g.top - ph*.62 + ph/2 + 1);
+  }
+  function drawHeartShape(x,y,s,fill){
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s); ctx.beginPath();
+    ctx.moveTo(0,.9); ctx.bezierCurveTo(-1.5,-.1,-1.1,-1.1,0,-.4); ctx.bezierCurveTo(1.1,-1.1,1.5,-.1,0,.9); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.restore();
+  }
+  function drawItem(c){
+    if (c.state === 'gone' || c.state === 'truck') return;
+    const sc = c.pop < 1 ? 1 - Math.pow(1 - c.pop, 3) * 1 : 1, sz = es * sc;
+    if (c.state === 'queued'){ const k = (Math.sin(time * 14) + 1) / 2; ctx.fillStyle = rgba(C.tomato, .18 + k * .22); ctx.beginPath(); ctx.arc(c.x, c.y, es * .78, 0, Math.PI*2); ctx.fill(); }
+    emoji(c.emoji, c.x, c.y, sz);
+    if (c.state === 'shelf' || c.state === 'queued' || c.state === 'discount'){
+      const col = c.state === 'discount' ? C.citrus : lifeColor(c.life), bx = c.x + es * .52, by = c.y - es * .52, r = es * .32;
+      ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI*2); ctx.fillStyle = rgba(col, 1); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.fillStyle = col[0] > 200 && col[1] > 140 && col[2] < 80 ? '#3b2a00' : '#fff'; ctx.font = `700 ${Math.max(8, es * .3)}px "JetBrains Mono",monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(daysOf(c) + 'd', bx, by + .5);
+    }
+    if (c.state === 'discount'){
+      const tw = es * 1.5, th = es * .74, tx = c.x - tw/2, ty = c.y - es * 1.55 + Math.sin(time * 6) * 2;
+      ctx.strokeStyle = '#7a5a00'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(c.x, c.y - es*.55); ctx.lineTo(c.x, ty + th); ctx.stroke();
+      rr(tx, ty, tw, th, 6); ctx.fillStyle = '#FFD84D'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#d6a400'; ctx.stroke();
+      ctx.fillStyle = '#E4412C'; ctx.font = `800 ${Math.max(10, es * .46)}px "JetBrains Mono",monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.tag, c.x, ty + th/2 + .5);
+    }
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    const h = hubPos(), dp = donPos();
+    // roads
+    const road = (a,b) => { ctx.lineCap = 'round'; ctx.lineWidth = Math.max(14, W*.032); ctx.strokeStyle = '#D6E3D0'; ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#fff'; ctx.setLineDash([9,9]); ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.setLineDash([]); };
+    stations.forEach((_,i) => road(door(i), h));
+    ctx.lineWidth = 2; ctx.setLineDash([4,7]); ctx.strokeStyle = rgba(C.tomato,.35); ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(dp.x, dp.y + es); ctx.stroke(); ctx.setLineDash([]);
+    stations.forEach((_,i) => drawStore(i));
+    // donation box
+    const hs = 1 + heartPulse * .3;
+    ctx.fillStyle = rgba(C.tomato, .12 + heartPulse * .25); ctx.beginPath(); ctx.arc(dp.x, dp.y, es * 1.25, 0, Math.PI*2); ctx.fill();
+    emoji('📦', dp.x, dp.y + es*.15, es * 1.35 * hs); drawHeartShape(dp.x, dp.y - es*.78, es * .36 * hs, '#E4412C');
+    // scanner beam + laser
+    const g = geo(scan.i);
+    if (scan.phase === 'beam' || scan.phase === 'sweep'){
+      ctx.setLineDash([6,6]); ctx.lineDashOffset = -time * 40; ctx.lineWidth = 2; ctx.strokeStyle = rgba(C.green, .75);
+      ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(g.cx, g.cy); ctx.stroke(); ctx.setLineDash([]);
+    }
+    // items
+    crates.forEach(drawItem);
+    if (scan.phase === 'sweep'){
+      const y = g.it + Math.min(1, scan.t / 1.6) * g.ih;
+      const grad = ctx.createLinearGradient(0, y - 26, 0, y); grad.addColorStop(0, rgba(C.tomato,0)); grad.addColorStop(1, rgba(C.tomato,.22));
+      ctx.fillStyle = grad; ctx.fillRect(g.left + 3, y - 26, bw - 6, 26);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = rgba(C.tomato,.95); ctx.shadowColor = rgba(C.tomato,.9); ctx.shadowBlur = 8; ctx.beginPath(); ctx.moveTo(g.left + 4, y); ctx.lineTo(g.left + bw - 4, y); ctx.stroke(); ctx.shadowBlur = 0;
+    }
+    // trucks
+    crates.forEach(c => {
+      if (c.state !== 'truck') return;
+      ctx.save(); ctx.translate(c.x, c.y); ctx.fillStyle = 'rgba(16,51,31,.14)'; ctx.beginPath(); ctx.ellipse(0, es*.55, es*.7, es*.14, 0, 0, Math.PI*2); ctx.fill();
+      ctx.scale(-c.dir, 1); emoji('🚚', 0, 0, es * 1.35); ctx.restore();
+      emoji(c.emoji, c.x, c.y - es * .95, es * .62);
+    });
+    // hub (AI)
+    const pulse = (Math.sin(time * 3) + 1) / 2, hr = Math.max(22, W * .058);
+    ctx.fillStyle = rgba(C.green, .12 + pulse * .08); ctx.beginPath(); ctx.arc(h.x, h.y, hr + 6 + pulse * 6, 0, Math.PI*2); ctx.fill();
+    const hg = ctx.createRadialGradient(h.x - hr*.3, h.y - hr*.3, 2, h.x, h.y, hr); hg.addColorStop(0, '#46c97c'); hg.addColorStop(1, '#0D6838');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(h.x, h.y, hr, 0, Math.PI*2); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.max(15, W*.04)}px "Baloo Bhaijaan 2",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('AI', h.x, h.y + 1);
+    for (let k = 0; k < 3; k++){ const a = time * 1.6 + k * Math.PI * 2 / 3; ctx.fillStyle = k === 0 ? '#FFD84D' : '#fff'; ctx.beginPath(); ctx.arc(h.x + Math.cos(a) * (hr + 10), h.y + Math.sin(a) * (hr + 10), 3.2, 0, Math.PI*2); ctx.fill(); }
+    // coins + floats
+    coins.forEach(c => { ctx.beginPath(); ctx.arc(c.x, c.y, 4, 0, Math.PI*2); ctx.fillStyle = `rgba(255,200,40,${1 - c.t})`; ctx.fill(); ctx.strokeStyle = `rgba(160,110,0,${1 - c.t})`; ctx.lineWidth = 1; ctx.stroke(); });
+    ctx.font = `700 ${Math.max(11, W*.026)}px "IBM Plex Sans Arabic","Baloo Bhaijaan 2",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    floats.forEach(f => { const k = f.t / 1.4; ctx.fillStyle = rgba(f.color, 1 - k); ctx.fillText(f.txt, f.x, f.y - k * es * 1.4); });
+  }
+  function frame(ts){
+    if (!running) return;
+    const dt = Math.min(.05, (ts - last) / 1000); last = ts;
+    update(dt); draw(); raf = requestAnimationFrame(frame);
+  }
+  function start(){
+    if (running) return;
+    if (reduce){ draw(); return; }
+    running = true; last = performance.now(); raf = requestAnimationFrame(frame);
+  }
+  function stop(){ running = false; cancelAnimationFrame(raf); }
+  seed(); resize();
+  if (reduce){ crates.slice(0,3).forEach((c,i) => { c.life = .1 + i * .08; }); counts.transfer = 3; counts.discount = 2; counts.donate = 1; updateHud(); draw(); }
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (current === 'project') start(); });
+  hooks.project.enter = () => { resize(); start(); };
+  hooks.project.leave = stop;
+  start();
+}
+
+/* =============== problem example =============== */
+function initExample(){
+  const bar = $('#exBar'), note = $('#exNote');
+  function labels(){
+    $('#sg1').textContent = t('sg_discount'); $('#sg2').textContent = t('sg_transfer'); $('#sg3').textContent = t('sg_donate');
+    $('#exLegend').innerHTML = [['var(--green)','lg_sells'],['var(--tomato)','lg_expire'],['var(--lemon)','lg_discount'],['var(--berry)','lg_transfer'],['var(--sky)','lg_donate']]
+      .map(([c,k]) => `<span><i style="background:${c}"></i>${esc(t(k))}</span>`).join('') + `<span class="chip" style="margin-inline-start:auto">${esc(t('ex_ex'))}</span>`;
+    note.textContent = bar.classList.contains('plan') ? t('ex_after') : t('ex_before');
+  }
+  async function play(){
+    bar.classList.remove('plan'); note.textContent = t('ex_before');
+    await sleep(reduce ? 0 : 1300);
+    bar.classList.add('plan'); note.textContent = t('ex_after');
+  }
+  $('#exReplay').addEventListener('click', play);
+  renderers.push(labels);
+  let started = false;
+  new IntersectionObserver((es, o) => { if (es[0].isIntersecting && !started){ started = true; play(); o.disconnect(); } }, {threshold:.5}).observe(bar);
+}
+
+/* =============== lifecycle =============== */
+function initLife(){
+  const steps = $('#steps'), prog = $('#stepProgress');
+  const ICONS = ['🔍','🧠','📧','🚚','📈'];
+  const WFS = ['Workflow 1','Workflow 2','Workflow 2','Workflow 3','Workflow 3'];
+  let idx = 0, userPaused = false, visible = false;
+  function build(){
+    [...steps.querySelectorAll('li')].forEach(li => li.remove());
+    for (let i = 0; i < 5; i++){
+      const li = el('li'); const b = el('button', '', `<span class="dot" aria-hidden="true">${ICONS[i]}</span><span>${esc(t('l'+(i+1)))}</span>`);
+      b.type = 'button'; b.addEventListener('click', () => { userPaused = true; set(i); }); li.appendChild(b); steps.appendChild(li);
+    }
+    set(idx);
+  }
+  function set(i){
+    idx = i;
+    $$('button', steps).forEach((b,k) => { b.classList.toggle('past', k < i); if (k === i) b.setAttribute('aria-current','step'); else b.removeAttribute('aria-current'); });
+    prog.style.width = (80 * i / 4) + '%';
+    $('#stepBadge').textContent = WFS[i]; $('#stepTitle').textContent = t('l'+(i+1)); $('#stepText').textContent = t('d'+(i+1));
+  }
+  renderers.push(build);
+  setInterval(() => { if (!visible || userPaused || reduce) return; set((idx + 1) % 5); }, 3300);
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; }, {threshold:.4}).observe($('#life'));
+}
+
+/* =============== architecture + workflow explorer + matrix =============== */
+let selWf = 2;
+function initWorkflows(){
+  const list = $('#wfList'), detail = $('#wfDetail'), matrix = $('#matrix');
+  const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+  function renderList(){
+    list.innerHTML = '';
+    WF.forEach(w => {
+      const b = el('button', '', `<span class="num">${w.n}</span><span><b>${esc(pick(w.name))}</b><small>Workflow ${w.n}</small></span>`);
+      b.type = 'button'; b.setAttribute('role','tab'); b.setAttribute('aria-selected', String(w.n === selWf));
+      b.addEventListener('click', () => select(w.n)); list.appendChild(b);
+    });
+  }
+  function renderDetail(){
+    const w = WF.find(x => x.n === selWf);
+    const none = `<span class="chip" style="font-family:var(--f-body)">${esc(t('wf_none'))}</span>`;
+    const chips = a => a.length ? a.map(x => `<span class="chip">${esc(x)}</span>`).join('') : none;
+    detail.innerHTML = `<h3>${esc(pick(w.name))}</h3><p class="sum">${esc(pick(w.sum))}</p>
+      <h4>${esc(t('wf_does'))}</h4>
+      <ol>${(lang === 'ar' ? w.does.ar : w.does.en).map((s,i) => `<li class="st" style="animation-delay:${reduce ? 0 : i*70}ms"><i>${check}</i><span>${esc(s)}</span></li>`).join('')}</ol>
+      <h4>${esc(t('wf_reads'))}</h4><div class="tabchips r">${chips(w.reads)}</div>
+      <h4>${esc(t('wf_writes'))}</h4><div class="tabchips w">${chips(w.writes)}</div>`;
+  }
+  function renderMatrix(){
+    const head = `<thead><tr><th>${esc(t('db_tab'))}</th>${WF.map(w => `<th><button type="button" data-w="${w.n}" aria-pressed="${w.n === selWf}">W${w.n}</button></th>`).join('')}</tr></thead>`;
+    const body = SHEET_TABS.map(tb => `<tr><td>${tb}</td>${WF.map(w => { const used = USES[tb].includes(w.n); return `<td class="${w.n === selWf ? 'hl' : ''} ${used ? '' : 'dim'}">${used ? '<i></i>' : ''}</td>`; }).join('')}</tr>`).join('');
+    matrix.innerHTML = head + `<tbody>${body}</tbody>`;
+    $$('thead button', matrix).forEach(b => b.addEventListener('click', () => select(Number(b.dataset.w), false)));
+  }
+  function mark(){ $$('.arch g.node').forEach(g => g.classList.toggle('sel', Number(g.dataset.wf) === selWf)); }
+  function select(n, scroll = false){
+    selWf = n; renderList(); renderDetail(); renderMatrix(); mark();
+    if (scroll) $('#workflows').scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'start'});
+  }
+  $$('.arch g.node').forEach(g => {
+    g.addEventListener('click', () => select(Number(g.dataset.wf), true));
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); select(Number(g.dataset.wf), true); } });
+  });
+  renderers.push(() => { renderList(); renderDetail(); renderMatrix(); mark(); });
+  window.__selectWf = select;
+}
+
+/* =============== approval email mock =============== */
+function initMail(){
+  const mail = $('#mail'); let step = 0, visible = false;
+  function text(){
+    $('#mailSubj').textContent = t('mail_subj'); $('#mailBody').textContent = t('mail_body');
+    $('#mbOk').textContent = t('mail_ok'); $('#mbNo').textContent = t('mail_no');
+    $('#st1').textContent = t('st_pending'); $('#st2').textContent = t('st_approved'); $('#st3').textContent = t('st_executed');
+  }
+  function show(){
+    $('#mbOk').classList.toggle('press', step === 1);
+    [1,2,3].forEach(n => { const s = $('#st'+n); s.classList.toggle('on', (step === 0 ? n === 1 : n <= step)); s.classList.toggle('cur', (step === 0 ? n === 1 : n === step)); });
+  }
+  renderers.push(() => { text(); show(); });
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; }, {threshold:.4}).observe(mail);
+  setInterval(() => { if (reduce || !visible) return; step = (step + 1) % 5; show(); }, 1700);
+}
+
+/* =============== stack + team =============== */
+function initStaticLists(){
+  const team = $('#team');
+  function renderTeam(){
+    team.innerHTML = TEAM.map((m,i) => {
+      const li = m.linkedin ? `<a class="li" href="${esc(m.linkedin)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(m.name + ' ' + t('tm_li'))}" title="LinkedIn">${LI_SVG}</a>` : '';
+      const tags = (m.lead ? `<span class="tag lead">${esc(t('tm_lead'))}</span>` : '') + (m.site ? `<span class="tag site">${esc(t('tm_site'))}</span>` : '');
+      const lines = (m.work || []).map(n => {
+        const w = WF.find(x => x.n === n), steps = (CHAIN[n] || {en:[],ar:[]})[lang] || [], step = (7 / Math.max(1, steps.length)).toFixed(2);
+        return `<div class="wf-line"><div class="wf-title"><span class="n">${n}</span><span>${esc(t('tm_built'))} ${n}: ${esc(pick(w.name))}</span></div>
+          <ol class="chain" style="--step:${step}s">${steps.map((s,k) => `<li><span style="--i:${k}">${esc(s)}</span></li>`).join('')}</ol></div>`;
+      }).join('');
+      return `<article class="member${m.lead ? ' lead-card' : ''}" style="--i:${i}"><div class="m-top"><div class="avatar" aria-hidden="true">${esc(initials(m.name))}</div>
+        <div><h3 class="m-name"><span>${esc(m.name)}</span>${li}</h3><div class="m-tags">${tags}</div></div></div>${lines}</article>`;
+    }).join('');
+  }
+  renderers.push(() => { $('#stack').innerHTML = (lang === 'ar' ? STACK_AR : STACK).map(s => `<span class="chip">${esc(s)}</span>`).join(''); renderTeam(); });
+  hooks.team.enter = () => { const p = $('#panel-team'); p.classList.remove('enter'); void p.offsetWidth; p.classList.add('enter'); };
+}
+
+/* =============== live chat + execution feed =============== */
+const ICON = {
+  webhook:'<circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>',
+  code:'<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>',
+  sheets:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>',
+  ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  branch:'<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 8v8M8 6c6 0 8 3 8 6"/>',
+  telegram:'<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/>',
+  respond:'<path d="M20 12H8M12 7l-5 5 5 5"/>',
+  http:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  node:'<rect x="5" y="5" width="14" height="14" rx="3"/>'
+};
+const TYPE_LABEL = { webhook:'Webhook', code:'Code', sheets:'Google Sheets', ai:'AI (Gemini)', if:'IF', switch:'Switch', telegram:'Telegram', respond:'Respond to Webhook', http:'HTTP request', node:'Node' };
+const ICON_OF = { if:'branch', switch:'branch' };
+const svgIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[ICON_OF[k] || k] || ICON.node}</svg>`;
+const N = (name, type, extra) => Object.assign({name, type}, extra || {});
+
+const FEEDS = {
+  manager: {
+    pre: [N('Manager Webhook','webhook'), N('Normalize Input','code'), N('Get Inventory','sheets'), N('Get Sales','sheets'), N('Build Prompt','code'), N('AI Agent','ai',{slow:true})],
+    post: () => [N('Extract Answer','code'), N('From Telegram?','if'), N('Respond to Webhook','respond')]
+  },
+  customer: {
+    pre: [N('Webhook','webhook'), N('Read Message','code'), N('Read Products','sheets'), N('Read Inventory','sheets'), N('Read Branches','sheets'), N('Find Cart','sheets'), N('Is Human Handoff Active','if'), N('Build AI Prompt','code'), N('AI Read Order','http',{slow:true})],
+    post: d => {
+      const a = String((d && d.action) || '').toLowerCase();
+      const byAction = {
+        confirm:[N('Order Row','code'), N('Save Order','sheets'), N('Split Batches','code'), N('Deduct Inventory','sheets'), N('Close Cart Row','code'), N('Close Cart','sheets'), N('Notify Branch Manager','telegram')],
+        cart:[N('Cart Row','code'), N('Save Cart','sheets')], reply:[N('Cart Row','code'), N('Save Cart','sheets')],
+        clear:[N('Empty Cart Row','code'), N('Empty Cart','sheets')],
+        human:[N('Save Human Handoff','sheets'), N('Alert Support Agent','telegram')],
+        delivery_info:[N('Lookup Approved Orders','sheets'), N('Find Approved Order','code'), N('Has Approved Order','if'), N('Save Delivery Info','sheets'), N('Close Cart After Delivery','sheets'), N('Send Delivery Info to Branch','telegram')]
+      };
+      return [N('Decide Reply','code'), N('Route Action','switch'), ...(byAction[a] || []), N('Route Reply Platform','switch'), N('Respond to Webhook','respond'), N('Check Delivery','code')];
+    }
+  }
+};
+const TYPE_BY_NAME = (() => { const m = {}; Object.values(FEEDS).forEach(f => { f.pre.forEach(n => m[n.name] = n.type); ['confirm','cart','clear','human','delivery_info'].forEach(a => f.post({action:a}).forEach(n => m[n.name] = n.type)); }); return m; })();
+function guessType(name){
+  if (TYPE_BY_NAME[name]) return TYPE_BY_NAME[name];
+  if (/respond/i.test(name)) return 'respond';
+  if (/webhook/i.test(name)) return 'webhook';
+  if (/telegram|notify|alert/i.test(name)) return 'telegram';
+  if (/\?$/.test(name) || /^(is|has|if)\b/i.test(name)) return 'if';
+  if (/ai|gemini|agent/i.test(name)) return 'ai';
+  if (/^(get|read|save|update|append|log|close|deduct|restore|lookup)/i.test(name)) return 'sheets';
+  return 'code';
+}
+
+const ENDPOINTS = {
+  manager: { urlKey:'sfr.manager.url', cfg:() => SITE_CONFIG.MANAGER_WEBHOOK, build:(text,sid) => ({question:text, session_id:sid}), read:d => d.answer ?? d.text ?? d.output ?? d.reply_text, sugg:['manager_s1','manager_s2','manager_s3'], emoji:'📊' },
+  customer:{ urlKey:'sfr.customer.url', cfg:() => SITE_CONFIG.CUSTOMER_WEBHOOK, build:(text,sid) => ({message_text:text, customer_id:sid}), read:d => d.reply_text ?? d.answer ?? d.text ?? d.output, sugg:['customer_s1','customer_s2','customer_s3','customer_s4'], emoji:'🛒' }
+};
+function sessionId(){
+  let s = store.get('sfr.sid');
+  if (!s){ s = 'web-' + Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4); store.set('sfr.sid', s); }
+  return s;
+}
+async function callWebhook(url, payload){
+  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 90000);
+  try {
+    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), signal:ctrl.signal});
+    const raw = await r.text(); let data; try { data = JSON.parse(raw); } catch (e) { data = {text: raw}; }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return data;
+  } finally { clearTimeout(to); }
+}
+function demoReply(kind, text){
+  return new Promise(res => setTimeout(() => {
+    if (kind === 'manager') return res({answer:t('demo_manager'), _demo:true});
+    let a = 'reply';
+    if (/confirm|أكد|أكّد|تأكيد/i.test(text)) a = 'confirm';
+    else if (/person|human|support|agent|موظف|حد|دعم/i.test(text)) a = 'human';
+    else if (/clear|empty|امسح|فضي|فضّي/i.test(text)) a = 'clear';
+    else if (/want|order|add|عايز|اطلب|ضيف/i.test(text)) a = 'cart';
+    res({reply_text:t('demo_' + a), action:a, cart_status:a === 'confirm' ? 'awaiting_approval' : (a === 'human' ? 'human_handoff' : 'open'), _demo:true});
+  }, 1100 + Math.random() * 900));
+}
+
+function initLive(kind){
+  const host = $('#live-' + kind), ep = ENDPOINTS[kind], feedDef = FEEDS[kind];
+  host.innerHTML = `
+    <div class="live-head">
+      <div><h2 data-i18n="${kind}_title"></h2><p class="sub" data-i18n="${kind}_sub"></p></div>
+      <div class="conn"><span class="pill" data-pill></span><button class="btn small" type="button" data-act="connect" data-i18n="lv_connect"></button></div>
+    </div>
+    <form class="conn-form" hidden>
+      <input type="url" inputmode="url" spellcheck="false" autocomplete="off" data-i18n-aria="lv_url" aria-label="Webhook URL" placeholder="https://your-n8n-domain/webhook/...">
+      <button class="btn small primary" type="submit" data-i18n="lv_save"></button>
+      <button class="btn small" type="button" data-act="demo" data-i18n="lv_demo"></button>
+      <p class="hint" data-i18n="lv_hint"></p>
+    </form>
+    <div class="live-grid">
+      <aside class="about">
+        <h3 data-i18n="${kind}_about_h"></h3><p data-i18n="${kind}_about_p"></p>
+        <h3 data-i18n="${kind}_how_h"></h3>
+        <ol><li data-i18n="${kind}_how_1"></li><li data-i18n="${kind}_how_2"></li><li data-i18n="${kind}_how_3"></li></ol>
+        <button class="btn small" type="button" data-act="wf" data-i18n="${kind}_wf"></button>
+      </aside>
+      <section class="chat">
+        <div class="demo-note" hidden data-i18n="lv_demo_note"></div>
+        <div class="msgs" role="log" aria-live="polite"></div>
+        <div class="sugg"></div>
+        <form class="composer" autocomplete="off">
+          <input type="text" dir="auto" enterkeyhint="send" data-i18n-ph="${kind}_ph" data-i18n-aria="${kind}_ph" placeholder="" aria-label="">
+          <button class="send" type="submit" data-i18n-aria="lv_send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+        </form>
+      </section>
+      <section class="feed">
+        <header><h3 data-i18n="feed_h"></h3><span class="badge" data-src hidden></span><span class="fstat" data-fstat></span></header>
+        <ul class="feed-list"></ul>
+        <details class="raw"><summary data-i18n="raw_h"></summary><pre>{}</pre></details>
+      </section>
+    </div>`;
+
+  const msgs = $('.msgs', host), form = $('.composer', host), input = $('input', form), sendBtn = $('.send', form);
+  const pill = $('[data-pill]', host), demoNote = $('.demo-note', host), suggBox = $('.sugg', host);
+  const connForm = $('.conn-form', host), urlInput = $('input', connForm);
+  const list = $('.feed-list', host), badge = $('[data-src]', host), fstat = $('[data-fstat]', host), rawPre = $('pre', host);
+  const sid = sessionId();
+  let busy = false, runId = 0, pillState = null;
+
+  const getUrl = () => {
+    const q = new URLSearchParams(location.search).get(kind);
+    if (q) return q;
+    const s = store.get(ep.urlKey);
+    if (s === 'demo') return '';
+    return s || ep.cfg() || '';
+  };
+  function paintPill(){
+    const url = getUrl(); const s = url ? (pillState === 'ok' ? 'ok' : (pillState === 'err' ? 'err' : 'set')) : 'demo';
+    pill.dataset.s = s; pill.textContent = t({demo:'lv_pill_demo', set:'lv_pill_set', ok:'lv_pill_ok', err:'lv_pill_err'}[s]);
+    demoNote.hidden = !!url;
+  }
+  function emptyState(){
+    if (msgs.querySelector('.msg,.typing')) return;
+    msgs.innerHTML = `<div class="empty"><span class="big" aria-hidden="true">${ep.emoji}</span><p>${esc(t(kind + '_empty'))}</p></div>`;
+  }
+  function addMsg(cls, text){
+    const e = msgs.querySelector('.empty'); if (e) e.remove();
+    const m = el('div', 'msg ' + cls); m.textContent = text; m.setAttribute('dir','auto'); msgs.appendChild(m); msgs.scrollTop = msgs.scrollHeight; return m;
+  }
+  function addTyping(){ const e0 = msgs.querySelector('.empty'); if (e0) e0.remove(); const m = el('div','typing','<i></i><i></i><i></i>'); msgs.appendChild(m); msgs.scrollTop = msgs.scrollHeight; return m; }
+  function renderSugg(){
+    suggBox.innerHTML = '';
+    ep.sugg.forEach(k => { const b = el('button'); b.type = 'button'; b.textContent = t(k); b.addEventListener('click', () => send(t(k))); suggBox.appendChild(b); });
+  }
+
+  /* ---- feed ---- */
+  const CHECK = '<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+  const BAD = '<svg class="bad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  let nodes = [];
+  function nodeEl(n, animate){
+    const li = el('li', 'node' + (animate ? ' new' : ''), `<span class="n-ico">${svgIcon(n.type)}</span><span><span class="n-name">${esc(n.name)}</span><span class="n-type">${esc(TYPE_LABEL[n.type] || 'Node')}</span></span><span class="n-st">${CHECK}${BAD}</span>`);
+    li.dataset.s = 'idle'; return li;
+  }
+  function feedReset(defs, src){
+    nodes = defs.map(n => ({...n, li:nodeEl(n,false)}));
+    list.innerHTML = ''; nodes.forEach(n => list.appendChild(n.li));
+    setSrc(src);
+  }
+  function feedAppend(defs){ defs.forEach(n => { const o = {...n, li:nodeEl(n,true)}; nodes.push(o); list.appendChild(o.li); }); }
+  function setState(i, s, ms){
+    const n = nodes[i]; if (!n) return; n.li.dataset.s = s;
+    if (s === 'running') n.li.scrollIntoView({block:'nearest', behavior: reduce ? 'auto' : 'smooth'});
+    if (ms != null && !n.li.querySelector('.n-ms')){ const m = el('span','n-ms', ms + ' ms'); n.li.appendChild(m); n.li.style.gridTemplateColumns = '36px minmax(0,1fr) auto auto'; }
+  }
+  function setSrc(src){
+    badge.hidden = false; badge.dataset.k = src;
+    badge.textContent = src === 'live' ? t('feed_live') : t('feed_expected');
+    badge.title = src === 'live' ? t('feed_tip_live') : t('feed_tip_expected');
+  }
+  function feedIdle(){ nodes = []; list.innerHTML = `<li class="feed-empty">${esc(t('feed_empty'))}</li>`; fstat.textContent = t('feed_idle'); fstat.classList.remove('err'); badge.hidden = true; }
+
+  async function runFeed(promise, token, t0){
+    feedReset(feedDef.pre, 'expected'); fstat.classList.remove('err'); fstat.textContent = t('feed_running') + '...';
+    let result = null;
+    promise.then(d => { result = {ok:true, d}; }, e => { result = {ok:false, e}; });
+    for (let i = 0; i < nodes.length; i++){
+      if (token !== runId) return;
+      setState(i, 'running');
+      const n = nodes[i];
+      if (n.slow){ try { await promise; } catch (e) {} }
+      else await sleep(reduce ? 15 : (nodes.length > feedDef.pre.length ? 110 : 230 + Math.random() * 230));
+      if (token !== runId) return;
+      if (result && !result.ok){ setState(i, 'error'); fstat.classList.add('err'); fstat.textContent = t('feed_stop') + ' ' + n.name; return; }
+      setState(i, 'done');
+      if (n.slow && result && result.ok){
+        const d = Array.isArray(result.d) ? (result.d[0] || {}) : (result.d || {});
+        if (d && Array.isArray(d.trace) && d.trace.length){ await replayTrace(d.trace, token, t0); return; }
+        feedAppend(feedDef.post(d));
+      }
+    }
+    fstat.textContent = t('feed_done') + ' ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s';
+  }
+  async function replayTrace(trace, token, t0){
+    const defs = trace.map(x => typeof x === 'string' ? {name:x, type:guessType(x)} : {name:String(x.node || x.name || 'node'), type:x.type || guessType(String(x.node || x.name || '')), ms:x.ms, status:x.status});
+    feedReset(defs, 'live');
+    for (let i = 0; i < nodes.length; i++){
+      if (token !== runId) return;
+      setState(i, 'running'); await sleep(reduce ? 10 : 140);
+      const bad = defs[i].status && /error|fail/i.test(defs[i].status);
+      setState(i, bad ? 'error' : 'done', defs[i].ms != null ? Math.round(defs[i].ms) : null);
+    }
+    fstat.textContent = t('feed_done') + ' ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s';
+  }
+
+  /* ---- send ---- */
+  async function send(text){
+    text = String(text || '').trim(); if (!text || busy) return;
+    busy = true; sendBtn.disabled = true; input.value = '';
+    addMsg('user', text);
+    const typing = addTyping(), token = ++runId, t0 = performance.now(), url = getUrl();
+    const promise = url ? callWebhook(url, ep.build(text, sid)) : demoReply(kind, text);
+    const feedJob = runFeed(promise, token, t0);
+    try {
+      let data = await promise; if (Array.isArray(data)) data = data[0] || {};
+      if (typeof data !== 'object' || data === null) data = {text:String(data)};
+      typing.remove();
+      rawPre.textContent = JSON.stringify(data, null, 2);
+      const reply = ep.read(data);
+      const m = addMsg('bot', reply != null && String(reply).trim() ? String(reply) : '...');
+      const chips = [];
+      if (data._demo) chips.push(t('demo_chip'));
+      if (kind === 'customer'){ if (data.action) chips.push(t('act_' + data.action) === 'act_' + data.action ? data.action : t('act_' + data.action)); if (data.cart_status) chips.push(String(data.cart_status)); }
+      if (chips.length){ const meta = el('div','meta'); chips.forEach(c => meta.appendChild(el('span','chip', esc(c)))); m.appendChild(meta); }
+      if (url){ pillState = 'ok'; paintPill(); }
+    } catch (err){
+      typing.remove(); pillState = 'err'; paintPill();
+      addMsg('err', t('lv_err') + (err && err.message ? ' (' + err.message + ')' : ''));
+    }
+    msgs.scrollTop = msgs.scrollHeight;
+    busy = false; sendBtn.disabled = false; input.focus({preventScroll:true});
+    feedJob.catch(() => {});
+  }
+
+  form.addEventListener('submit', e => { e.preventDefault(); send(input.value); });
+  $('[data-act=connect]', host).addEventListener('click', () => { connForm.hidden = !connForm.hidden; if (!connForm.hidden){ urlInput.value = getUrl(); urlInput.focus(); } });
+  connForm.addEventListener('submit', e => { e.preventDefault(); const v = urlInput.value.trim(); if (v) store.set(ep.urlKey, v); else store.del(ep.urlKey); pillState = null; paintPill(); connForm.hidden = true; });
+  $('[data-act=demo]', host).addEventListener('click', () => { store.set(ep.urlKey, 'demo'); urlInput.value = ''; pillState = null; paintPill(); connForm.hidden = true; });
+  $('[data-act=wf]', host).addEventListener('click', () => { showTab('project'); if (window.__selectWf) window.__selectWf(kind === 'manager' ? 4 : 5, true); });
+
+  renderers.push(() => { paintPill(); renderSugg(); emptyState(); if (!nodes.length) feedIdle(); else setSrc(badge.dataset.k || 'expected'); });
+  feedIdle();
+  hooks[kind].enter = () => { paintPill(); };
+}
+
+/* =============== boot =============== */
+initScene(); initExample(); initLife(); initWorkflows(); initMail(); initStaticLists(); initLive('manager'); initLive('customer');
+applyLang();
+showTab((location.hash || '').slice(1) || 'project', false);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeInk);
+window.addEventListener('load', placeInk);
+})();
+</script>
+</body>
+</html>
