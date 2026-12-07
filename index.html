@@ -1320,8 +1320,8 @@ function sessionId(){
   if (!s){ s = 'web-' + Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4); store.set('sfr.sid', s); }
   return s;
 }
-async function callWebhook(url, payload){
-  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 90000);
+async function callWebhook(url, payload, ms = 90000){
+  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), ms);
   try {
     const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), signal:ctrl.signal});
     const raw = await r.text(); let data; try { data = JSON.parse(raw); } catch (e) { data = {text: raw}; }
@@ -1399,27 +1399,39 @@ function initLive(kind){
      order_state: none | pending | approved | rejected                              */
   const POLL_KEY = 'sfr.poll.pending', POLL_VER = 'sfr.poll.version';
   let pollTimer = null, pollTries = 0, pollBusy = false;
+  const pollMsg = txt => { fstat.classList.remove('err'); fstat.textContent = txt; };
   function stopPoll(){ clearInterval(pollTimer); pollTimer = null; }
+  async function pollOnce(){
+    const url = getUrl();
+    if (!url || ++pollTries > 900){ stopPoll(); store.del(POLL_KEY); return; }      // ~1 hour
+    if (pollBusy || busy) return;
+    pollBusy = true;
+    try {
+      const d = await callWebhook(url, {action:'poll', customer_id:sid}, 15000);
+      const st = d && d.order_state ? d.order_state : 'no-answer';
+      if (st === 'approved' || st === 'rejected'){
+        if (store.get(POLL_VER) !== d.version){
+          store.set(POLL_VER, d.version);
+          addMsg('bot', d.reply_text || '');
+        }
+        pollMsg(lang === 'ar' ? 'وصل قرار المدير: ' + st : 'Manager decision received: ' + st);
+        store.del(POLL_KEY); stopPoll();
+      } else if (st === 'no-answer'){
+        pollMsg((lang === 'ar' ? 'الـ webhook رد بدون order_state: لازم تستورد الـ workflow المعدّل. ' : 'Webhook answered without order_state: import the updated workflow. ') + JSON.stringify(d).slice(0, 80));
+      } else {
+        pollMsg((lang === 'ar' ? 'مستني قرار المدير... ' : 'Waiting for the manager... ') + '(' + st + ', check ' + pollTries + ')');
+      }
+    } catch (e) {
+      pollMsg((lang === 'ar' ? 'فحص القرار فشل: ' : 'Decision check failed: ') + (e && e.message ? e.message : e));
+      fstat.classList.add('err');
+    }
+    pollBusy = false;
+  }
   function startPoll(){
     if (kind !== 'customer') return;
-    stopPoll(); store.set(POLL_KEY, '1'); pollTries = 0;
-    pollTimer = setInterval(async () => {
-      const url = getUrl();
-      if (!url || ++pollTries > 720){ stopPoll(); store.del(POLL_KEY); return; }   // 720 x 5s = 1 hour
-      if (pollBusy || busy) return;
-      pollBusy = true;
-      try {
-        const d = await callWebhook(url, {action:'poll', customer_id:sid});
-        if (d && (d.order_state === 'approved' || d.order_state === 'rejected')){
-          if (store.get(POLL_VER) !== d.version){
-            store.set(POLL_VER, d.version);
-            addMsg('bot', d.reply_text || '');
-          }
-          store.del(POLL_KEY); stopPoll();
-        }
-      } catch (e) { /* try again on the next tick */ }
-      pollBusy = false;
-    }, 5000);
+    stopPoll(); store.set(POLL_KEY, '1'); pollTries = 0; pollBusy = false;
+    pollTimer = setInterval(pollOnce, 4000);
+    setTimeout(pollOnce, 1500);
   }
 
   function paintPill(){
