@@ -596,6 +596,7 @@ footer{position:relative;z-index:1;margin-top:clamp(56px,8vw,100px);padding:28px
      SITE SETTINGS: edit this block only
      1) Webhooks: leave empty to run that chat in demo mode.
         Both must be on a PUBLISHED (active) n8n workflow and allow this site's origin (CORS).
+        Use the PRODUCTION url (/webhook/...), not /webhook-test/ (polling needs it).
         Quick test without editing the file:  page.html?manager=URL&customer=URL
      2) Team: add the missing LinkedIn links (Mohamed Atef, Arwa Atef).
         work = workflow numbers each person built.
@@ -1390,6 +1391,37 @@ function initLive(kind){
     if (s === 'demo') return '';
     return s || ep.cfg() || '';
   };
+
+  /* ---- poll the SAME webhook for the manager's decision (customer chat only) ----
+     After the customer confirms an order, n8n asks the branch manager on Telegram.
+     A webhook can't push to the page later, so the page asks every 5 seconds:
+     POST { action:"poll", customer_id } -> { order_state, reply_text, version }
+     order_state: none | pending | approved | rejected                              */
+  const POLL_KEY = 'sfr.poll.pending', POLL_VER = 'sfr.poll.version';
+  let pollTimer = null, pollTries = 0, pollBusy = false;
+  function stopPoll(){ clearInterval(pollTimer); pollTimer = null; }
+  function startPoll(){
+    if (kind !== 'customer') return;
+    stopPoll(); store.set(POLL_KEY, '1'); pollTries = 0;
+    pollTimer = setInterval(async () => {
+      const url = getUrl();
+      if (!url || ++pollTries > 720){ stopPoll(); store.del(POLL_KEY); return; }   // 720 x 5s = 1 hour
+      if (pollBusy || busy) return;
+      pollBusy = true;
+      try {
+        const d = await callWebhook(url, {action:'poll', customer_id:sid});
+        if (d && (d.order_state === 'approved' || d.order_state === 'rejected')){
+          if (store.get(POLL_VER) !== d.version){
+            store.set(POLL_VER, d.version);
+            addMsg('bot', d.reply_text || '');
+          }
+          store.del(POLL_KEY); stopPoll();
+        }
+      } catch (e) { /* try again on the next tick */ }
+      pollBusy = false;
+    }, 5000);
+  }
+
   function paintPill(){
     const url = getUrl(); const s = url ? (pillState === 'ok' ? 'ok' : (pillState === 'err' ? 'err' : 'set')) : 'demo';
     pill.dataset.s = s; pill.textContent = t({demo:'lv_pill_demo', set:'lv_pill_set', ok:'lv_pill_ok', err:'lv_pill_err'}[s]);
@@ -1488,6 +1520,8 @@ function initLive(kind){
       if (kind === 'customer'){ if (data.action) chips.push(t('act_' + data.action) === 'act_' + data.action ? data.action : t('act_' + data.action)); if (data.cart_status) chips.push(String(data.cart_status)); }
       if (chips.length){ const meta = el('div','meta'); chips.forEach(c => meta.appendChild(el('span','chip', esc(c)))); m.appendChild(meta); }
       if (url){ pillState = 'ok'; paintPill(); }
+      // order sent to the branch manager: start waiting for approve / reject
+      if (kind === 'customer' && url && !data._demo && (data.action === 'confirm' || data.cart_status === 'pending_approval')) startPoll();
     } catch (err){
       typing.remove(); pillState = 'err'; paintPill();
       addMsg('err', t('lv_err') + (err && err.message ? ' (' + err.message + ')' : ''));
@@ -1500,12 +1534,15 @@ function initLive(kind){
   form.addEventListener('submit', e => { e.preventDefault(); send(input.value); });
   $('[data-act=connect]', host).addEventListener('click', () => { connForm.hidden = !connForm.hidden; if (!connForm.hidden){ urlInput.value = getUrl(); urlInput.focus(); } });
   connForm.addEventListener('submit', e => { e.preventDefault(); const v = urlInput.value.trim(); if (v) store.set(ep.urlKey, v); else store.del(ep.urlKey); pillState = null; paintPill(); connForm.hidden = true; });
-  $('[data-act=demo]', host).addEventListener('click', () => { store.set(ep.urlKey, 'demo'); urlInput.value = ''; pillState = null; paintPill(); connForm.hidden = true; });
+  $('[data-act=demo]', host).addEventListener('click', () => { store.set(ep.urlKey, 'demo'); urlInput.value = ''; pillState = null; paintPill(); connForm.hidden = true; stopPoll(); });
   $('[data-act=wf]', host).addEventListener('click', () => { showTab('project'); if (window.__selectWf) window.__selectWf(kind === 'manager' ? 4 : 5, true); });
 
   renderers.push(() => { paintPill(); renderSugg(); emptyState(); if (!nodes.length) feedIdle(); else setSrc(badge.dataset.k || 'expected'); });
   feedIdle();
   hooks[kind].enter = () => { paintPill(); };
+
+  // resume waiting for the manager if the visitor refreshed the page after confirming
+  if (kind === 'customer' && store.get(POLL_KEY) && getUrl()) startPoll();
 }
 
 /* =============== boot =============== */
