@@ -2,7 +2,7 @@
 
 An AI-assisted system that helps a three-branch food business spot stock at risk of going to waste and rescue it through transfers, discounts or donations.
 
-🔗 **Live site:https://github.com/bishoysaady81-code/Smart-Food-Rescue-AI
+🔗 **Live site:https:https://yw82229-art.github.io/Smart-Food-Rescue-Ai/#project
 
 ## Features
 
