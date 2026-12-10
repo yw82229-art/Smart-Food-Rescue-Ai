@@ -1,0 +1,694 @@
+{
+  "name": "Error Handler (Smart Food Rescue)",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        272
+      ],
+      "id": "ed09fe7b-4c0e-416a-a1ac-dd53a0f57405",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ===== Error Row: flatten the Error Trigger payload into one clean row =====\nconst d = $input.first().json;\nconst ex = d.execution || {};\nconst tr = d.trigger || {};\nconst err = ex.error || tr.error || {};\nconst isTriggerError = !d.execution;\nconst msg = String(err.message || tr.message || 'Unknown error').slice(0, 500);\nconst desc = String(err.description || '').slice(0, 300);\nconst stack = String(err.stack || '').split('\\n').slice(0, 3).join(' | ').slice(0, 300);\nconst node = ex.lastNodeExecuted || err.node?.name || (isTriggerError ? 'Trigger' : 'unknown');\nreturn [{ json: {\n  error_id: 'ERR-' + Date.now().toString(36).toUpperCase(),\n    timestamp: new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }),\n  workflow_id: d.workflow?.id || '',\n  workflow_name: d.workflow?.name || 'unknown workflow',\n  node_name: node,\n  error_message: msg,\n  error_description: desc,\n  http_code: String(err.httpCode || err.cause?.status || err.cause?.code || ''),\n  stack_short: stack,\n  execution_id: ex.id || '',\n  execution_url: ex.url || '',\n  retry_of: ex.retryOf || '',\n  mode: ex.mode || (isTriggerError ? 'trigger' : ''),\n  is_trigger_error: isTriggerError,\n  status: 'open'\n}}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        272
+      ],
+      "id": "854d8b5e-e323-4d7f-93f5-1dd280833754",
+      "name": "Error Row"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst text = (r.error_message + ' ' + r.error_description + ' ' + r.http_code).toLowerCase();\n\nconst RULES = [\n  ['auth', /\\b401\\b|\\b403\\b|unauthori|forbidden|invalid.?(api|token|credential)|token (expired|revoked)|permission|access denied|invalid_grant|refresh token|credential/, 'critical', 'high', 'Renew the credential.'],\n  ['quota', /quota|billing|insufficient|exceeded your|resource_exhausted|limit reached/, 'critical', 'high', 'Quota or billing limit reached.'],\n  ['rate_limit', /\\b429\\b|rate.?limit|too many requests/, 'temporary', 'medium', 'Too many requests. A retry after a wait works.'],\n  ['network', /etimedout|econnreset|econnrefused|enotfound|eai_again|socket hang up|timed? ?out|network|\\b502\\b|\\b503\\b|\\b504\\b|bad gateway|service unavailable/, 'temporary', 'medium', 'Network problem. A retry usually works.'],\n  ['ai_service', /overloaded|model is|temporarily|\\b500\\b|internal (server )?error/, 'temporary', 'medium', 'AI overloaded. Retry later or use fallback.'],\n  ['sheets', /spreadsheet|google sheets|\\bsheet\\b|unable to parse range|requested entity was not found|column|range/, 'critical', 'high', 'Sheets problem. Check sheet, tab, columns.'],\n  ['ai_output', /invalid json|unexpected token|unexpected end of json|failed to parse|no json|json at position|did not match|schema/, 'critical', 'medium', 'Bad AI output. Review the prompt and parser.'],\n  ['messaging', /telegram|chat not found|bot was blocked|whatsapp|facebook|instagram|message is too long|can't parse entities|bad request/, 'critical', 'medium', 'Delivery failed. Check chat ID or bot permissions.'],\n  ['data', /cannot read prop|is not defined|is not a function|referenceerror|typeerror|expression|no data|input data|undefined/, 'critical', 'high', 'Missing data. Inspect the failed node input.'],\n];\n\nlet category = 'unknown', error_type = 'critical', severity = 'high',\n    fix_hint = 'Unknown error. Inspect the failed node.';\nfor (const [c, re, t, s, h] of RULES) {\n  if (re.test(text)) { category = c; error_type = t; severity = s; fix_hint = h; break; }\n}\n\nif (r.is_trigger_error) { severity = 'critical'; fix_hint = 'The trigger itself failed. ' + fix_hint; }\n\nconst is_temporary = error_type === 'temporary';\n\nconst RETRY_SAFE = ['Website Poll', 'Inventory Intelligence', 'Rescue Strategy', 'Excution + Follow-up', 'AI Manager Assistant'];\nconst NEVER_RETRY = /run wf2|append|update|save|log|send|email|notify|deduct|restore|close|mark|reply|write/i;\n\nconst MAX_RETRIES = 3;\nconst sd = $getWorkflowStaticData('global');\nconst now = Date.now();\nsd.attempts = sd.attempts || {};\nfor (const k of Object.keys(sd.attempts)) if (now - sd.attempts[k].ts > 3600 * 1000) delete sd.attempts[k];\nconst akey = [r.workflow_name, r.node_name].join('|');\nconst a = sd.attempts[akey] || { n: 0, ts: now };\na.n += 1; a.ts = now; sd.attempts[akey] = a;\nconst attempt = a.n;\n\nconst eligible = is_temporary && !r.is_trigger_error &&\n  RETRY_SAFE.includes(r.workflow_name) && !NEVER_RETRY.test(r.node_name);\nconst retry_allowed = eligible && attempt <= MAX_RETRIES;\n\nconst WINDOW = 30 * 60 * 1000;\nsd.alerts = sd.alerts || {};\nfor (const k of Object.keys(sd.alerts)) if (now - sd.alerts[k].ts > 24 * 3600 * 1000) delete sd.alerts[k];\nconst fp = [r.workflow_name, r.node_name, category].join('|');\nconst prev = sd.alerts[fp];\nlet duplicate = false, repeat_count = 1;\nif (prev && now - prev.ts < WINDOW) { duplicate = true; repeat_count = prev.count + 1; prev.count = repeat_count; }\nelse sd.alerts[fp] = { ts: now, count: 1 };\n\nconst final_fail = eligible && attempt === MAX_RETRIES + 1;\nconst alert_now = severity !== 'low' && (attempt === 1 || final_fail);\n\nreturn [{ json: { ...r, error_category: category, error_type, severity, fix_hint,\n  status: retry_allowed ? 'retrying' : 'open',\n  is_temporary, retry_allowed, attempt, max_retries: MAX_RETRIES,\n  retry_wait_sec: Math.min(30 * Math.pow(3, attempt - 1), 600),\n  alert_now, duplicate, repeat_count, fingerprint: fp } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        272
+      ],
+      "id": "805cecf4-8ad6-45e4-94d7-24c9386d89d0",
+      "name": "Classify Error"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1871458000,
+          "mode": "list",
+          "cachedResultName": "error_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "error_id": "={{ $json.error_id }}",
+            "timestamp": "={{ $json.timestamp }}",
+            "workflow_name": "={{ $json.workflow_name }}",
+            "node_name": "={{ $json.node_name }}",
+            "error_message": "={{ $json.error_message }}",
+            "status": "={{ $json.status }}",
+            "error_type": "={{ $json.error_type }}",
+            "execution_url": "={{ $json.execution_url }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "severity": "={{ $json.severity }}",
+            "error_category": "={{ $json.error_category }}",
+            "fix_hint": "={{ $json.fix_hint }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "error_id",
+              "displayName": "error_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_type",
+              "displayName": "error_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_category",
+              "displayName": "error_category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "fix_hint",
+              "displayName": "fix_hint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        704,
+        32
+      ],
+      "id": "7b75b019-d3d1-4ceb-8811-8367db32cc4f",
+      "name": "Log error",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dd8c69f6-8496-4f9c-9195-6c70be9ffdb6",
+              "leftValue": "={{ $json.is_temporary && $json.retry_allowed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        704,
+        272
+      ],
+      "id": "5d36da27-4fa9-447e-8d39-4d76806e390f",
+      "name": "Is Temporary"
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.retry_wait_sec }}"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        112
+      ],
+      "id": "c4799098-83ec-4642-8894-370b451c19a5",
+      "name": "Retry Wait"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Error Row').first().json.execution_url.split('/workflow/')[0] }}/api/v1/executions/{{ $('Classify Error').first().json.execution_id }}/retry",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"loadWorkflow\": false}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1184,
+        112
+      ],
+      "id": "8a3e0b2f-47d5-40d1-b50b-e1f890a98aef",
+      "name": "Retry Execution",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9210e267-86bd-42ad-ba3c-af080490f65b",
+              "leftValue": "={{ $json.error ? 'fail' : 'ok' }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        112
+      ],
+      "id": "1bee56f9-e3ff-48d3-85c6-a8b3d0a6dc55",
+      "name": "Retry Accepted?"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=♻️ إعادة تشغيل تلقائية\nWorkflow: {{ $('Classify Error').first().json.workflow_name }}\nNode: {{ $('Classify Error').first().json.node_name }}\nType: {{ $('Classify Error').first().json.error_type }}\nتم إرسال طلب إعادة المحاولة للـ Execution #{{ $('Classify Error').first().json.execution_id }} بعد انتظار {{ $('Classify Error').first().json.retry_wait_sec }} ثانية. لو فشل تاني هيجيلك تنبيه.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1616,
+        0
+      ],
+      "id": "9e5224c9-1a6e-453d-990f-1da3b958926a",
+      "name": "Recovery Notice",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ===== Escalate: the automatic retry request itself failed =====\nconst r = $input.first().json || {};\nconst m = typeof r.error === 'string' ? r.error : (r.error?.message || JSON.stringify(r.error || 'retry request failed'));\nreturn [{ json: { escalated: true, retry_error: m } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1632,
+        192
+      ],
+      "id": "4376fae8-8bda-44ad-9096-c294df311532",
+      "name": "Escalate Alert"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "08342142-ef60-4032-9872-68498e1e1703",
+              "leftValue": "={{ $json.alert_now }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1104,
+        368
+      ],
+      "id": "f076d916-c3c9-41a1-9faf-3565909a5002",
+      "name": "Should Alert?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst sev = String(j.severity || 'high').toUpperCase();\nconst icon = sev === 'CRITICAL' ? '🛑' : sev === 'HIGH' ? '🔴' : sev === 'MEDIUM' ? '🟠' : '🟡';\nconst gaveUp = j.attempt > j.max_retries;\n\nlet head;\nif (j.retry_allowed) {\n  head = icon + ' ' + sev + ' | ' + j.workflow_name + '\\nNode: ' + j.node_name +\n    '\\nCategory: ' + j.error_category + ' | type: ' + j.error_type +\n    '\\nAttempt ' + j.attempt + '/' + j.max_retries + ', retrying in ' + j.retry_wait_sec + 's';\n} else if (gaveUp) {\n  head = icon + ' ' + sev + ' | ' + j.workflow_name + '\\nNode: ' + j.node_name +\n    '\\nGave up after ' + j.max_retries + ' retries\\n' + j.error_message;\n} else {\n  head = icon + ' ' + sev + ' | ' + j.workflow_name + '\\nNode: ' + j.node_name +\n    '\\nCategory: ' + j.error_category + ' | type: ' + j.error_type + '\\n' + j.error_message;\n}\n\nconst text = head + '\\n' + (j.execution_url || '') + '\\nID: ' + (j.error_id || '');\nreturn [{ json: { ...j, text } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        368
+      ],
+      "id": "8594fb7c-2cd4-4e5a-9a33-576651be66ce",
+      "name": "Build Alert"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2064,
+        256
+      ],
+      "id": "207ace5d-579f-476c-9398-c63591e941a7",
+      "name": "Admin Alert",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 20
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        32,
+        768
+      ],
+      "id": "317b0a5c-36df-473f-abd0-50037cc284d7",
+      "name": "Daily Digest 20:00"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ===== Build Digest: open errors of the last 24h, grouped =====\nconst rows = $input.all().map(i => i.json).filter(r => r.error_id);\nconst since = Date.now() - 24 * 3600 * 1000;\nconst recent = rows.filter(r => {\n  const t = Date.parse(r.timestamp);\n  return String(r.status || '').toLowerCase() === 'open' && !isNaN(t) && t >= since;\n});\nif (!recent.length) return [];\nconst by = {};\nfor (const r of recent) {\n  const k = `${r.workflow_name || '?'} → ${r.error_type || 'UNCLASSIFIED'}`;\n  by[k] = (by[k] || 0) + 1;\n}\nconst top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `• ${k}: ${v}`);\nconst text = `📊 ملخص الأخطاء (آخر 24 ساعة)\\nإجمالي الأخطاء المفتوحة: ${recent.length}\\n\\n${top.join('\\n')}\\n\\nراجع شيت error_log وغيّر status لـ resolved بعد الحل.`;\nreturn [{ json: { text: text.slice(0, 3900) } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        768
+      ],
+      "id": "260ee467-0f37-426f-b384-6995e90b3df4",
+      "name": "Build Digest"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        848,
+        768
+      ],
+      "id": "519f3739-0ba9-48f2-8e77-284e00cb4888",
+      "name": "Send Digest",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1871458000,
+          "mode": "list",
+          "cachedResultName": "error_log"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        320,
+        768
+      ],
+      "id": "ef4716c6-0fa0-4089-af88-b5ca847293df",
+      "name": "Read error_log"
+    },
+    {
+      "parameters": {
+        "sendTo": "alerts@example.com",
+        "subject": "=🚨 {{ String($json.severity || 'error').toUpperCase() }} | {{ $json.workflow_name }} | {{ $json.node_name }}",
+        "message": "=<div style=\"font-family:Arial,Helvetica,sans-serif;background:#f4f5f7;padding:24px 0\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;margin:0 auto;background:#fff;border:1px solid #ddd;border-radius:8px;overflow:hidden\">\n<tr><td style=\"background:#c0392b;color:#fff;padding:16px 20px;font-size:18px;font-weight:bold\">🚨 {{ String($json.severity || 'error').toUpperCase() }} Error - {{ $json.workflow_name }}</td></tr>\n<tr><td style=\"padding:20px;font-size:14px;line-height:1.7;color:#222\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"color:#777;width:130px;padding:4px 0\">Error ID</td><td><b>{{ $json.error_id }}</b></td></tr>\n<tr><td style=\"color:#777;padding:4px 0\">Node</td><td>{{ $json.node_name }}</td></tr>\n<tr><td style=\"color:#777;padding:4px 0\">Category</td><td>{{ $json.error_category }} ({{ $json.error_type }})</td></tr>\n<tr><td style=\"color:#777;padding:4px 0\">Attempt</td><td>{{ $json.attempt }} - retry {{ $json.retry_allowed ? 'scheduled' : 'not scheduled' }}</td></tr>\n<tr><td style=\"color:#777;padding:4px 0\">Time (Cairo)</td><td>{{ $json.timestamp }}</td></tr>\n</table>\n<div style=\"margin:16px 0;padding:12px 14px;background:#fdecea;border-left:4px solid #c0392b;border-radius:4px;font-family:Consolas,Menlo,monospace;font-size:13px;color:#7b1d14;white-space:pre-wrap;word-break:break-word\">{{ String($json.error_message || '').slice(0, 500).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</div>\n<div style=\"margin:0 0 16px;padding:12px 14px;background:#eaf4fb;border-left:4px solid #2d7ff9;border-radius:4px;color:#1b4f72\"><b>Suggested fix:</b> {{ $json.fix_hint }}</div>\n{{ $json.execution_url ? '<a href=\"' + $json.execution_url + '\" style=\"display:inline-block;background:#2d7ff9;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold\">Open execution</a>' : '' }}\n</td></tr>\n<tr><td style=\"padding:12px 20px;background:#fafafa;font-size:12px;color:#999;border-top:1px solid #eee\">Automated alert from n8n. Do not reply.</td></tr>\n</table>\n</div>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2096,
+        480
+      ],
+      "id": "77629568-bbe6-4eb8-b38f-61013e228170",
+      "name": "Admin Alert1",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Error Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Row": {
+      "main": [
+        [
+          {
+            "node": "Classify Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Error": {
+      "main": [
+        [
+          {
+            "node": "Log error",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Temporary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Temporary": {
+      "main": [
+        [
+          {
+            "node": "Retry Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Should Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Wait": {
+      "main": [
+        [
+          {
+            "node": "Retry Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Execution": {
+      "main": [
+        [
+          {
+            "node": "Retry Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Recovery Notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escalate Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate Alert": {
+      "main": [
+        [
+          {
+            "node": "Build Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Alert?": {
+      "main": [
+        [
+          {
+            "node": "Build Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Alert": {
+      "main": [
+        [
+          {
+            "node": "Admin Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Admin Alert1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Digest 20:00": {
+      "main": [
+        [
+          {
+            "node": "Read error_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read error_log": {
+      "main": [
+        [
+          {
+            "node": "Build Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e65b0393-476e-4a2e-9e86-bab442c84b53",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "3GcvpQoXq2AJVt1E",
+  "tags": []
+}
