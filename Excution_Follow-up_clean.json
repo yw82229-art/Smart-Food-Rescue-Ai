@@ -1,0 +1,2020 @@
+{
+  "name": "Excution + Follow-up",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "name": "Every 15 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        144,
+        576
+      ],
+      "id": "9d5087be-6795-4165-a575-507bbce1e9b4"
+    },
+    {
+      "parameters": {},
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        144,
+        960
+      ],
+      "id": "1d6e0b3f-04cb-4458-914f-1511ea1d40f9"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 453776460,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {}
+      },
+      "name": "Get rescue_log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        368,
+        672
+      ],
+      "id": "7b7b80ef-1f60-4a1e-80ab-cb8099e93b71",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1852356198,
+          "mode": "list",
+          "cachedResultName": "inventory"
+        },
+        "options": {}
+      },
+      "name": "Get inventory",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        592,
+        672
+      ],
+      "id": "c10107eb-f36c-441d-a3f3-76bc33dbb945",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 396048889,
+          "mode": "list",
+          "cachedResultName": "branches"
+        },
+        "options": {}
+      },
+      "name": "Get branches",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        816,
+        672
+      ],
+      "id": "8fd5d368-4b77-4915-82f3-2e1ec33ae943",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 440834724,
+          "mode": "list",
+          "cachedResultName": "products"
+        },
+        "options": {}
+      },
+      "name": "Get products",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        672
+      ],
+      "id": "590eeea2-a199-4499-8f32-6f1346045702",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Workflow 3 / Execution v3: discount + donate run directly, TRANSFERS need approval by e-mail (Gmail) =====\n// n8n Code node, mode \"Run Once for All Items\".\n// Entry points: Every 15 min / Manual run / Trigger from WF2  -> normal queue\n//               Approval decision (POST webhook)              -> handles ONE rescue_id (see \"Parse approval click\")\nconst CFG = {\n  ENFORCE_ROLES: true,                          // transfers need central manager; discount/donate need that branch's manager\n  FALLBACK_EMAIL: 'manager@example.com',          // same address as Workflow 2. Used when a manager has no entry in MANAGER_EMAILS\n  MANAGER_EMAILS: {},                           // same map as Workflow 2, e.g. { 'Ahmed Hassan': 'ahmed@company.com' }. The central manager's entry receives the approval e-mail\n  AUTO_APPROVE: [],                             // MUST match AUTO_APPROVE in Workflow 2. 'transfer' is never allowed here\n  APPROVAL_BASE_URL: 'https://CHANGE_ME.example.com/webhook', // public PRODUCTION webhook base of this n8n, no trailing slash (e.g. https://n8n.mycompany.com/webhook)\n  APPROVAL_SECRET: 'CHANGE_ME_APPROVAL_SECRET',                 // any long random string (16+ chars). Signs the Approve / Reject links so they cannot be forged\n  BRAND: 'Food Rescue Desk',                    // name shown in e-mails and approval pages\n  DISCOUNT_TIERS: [[3, 40], [7, 30], [Infinity, 20]],   // [max days to expiry, discount %]\n};\nconst NOW = typeof __NOW !== 'undefined' ? new Date(__NOW) : new Date();\nconst TS = NOW.toISOString();\nconst TODAY = TS.slice(0, 10);\nconst TODAY8 = TODAY.replace(/-/g, '');\n\nconst s = v => String(v ?? '').trim();\nconst n = v => Number(s(v).replace(/,/g, '')) || 0;\nconst day = v => {\n  const t = s(v);\n  if (!t) return '';\n  if (/^\\d{5}$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + Number(t) * 864e5).toISOString().slice(0, 10);\n  const d = new Date(t);\n  return isNaN(d) ? '' : d.toISOString().slice(0, 10);\n};\n\nconst rescue = $('Get rescue_log').all().map(i => i.json);\nconst inv = $('Get inventory').all().map(i => ({\n  ...i.json, quantity: n(i.json.quantity), expiry: day(i.json.expiry_date),\n  discount_pct: s(i.json.discount_pct), discount_until: s(i.json.discount_until),\n}));\nconst branches = $('Get branches').all().map(i => i.json);\nconst products = Object.fromEntries($('Get products').all().map(i => [s(i.json.product_id), s(i.json.name_en)]));\n\n// Approval click (only exists when the run started from the approval webhook)\nlet cb = null;\ntry { const x = $('Parse approval click').first(); cb = x ? x.json : null; } catch (e) { cb = null; }\n\nconst stores = new Set(branches.filter(b => s(b.manager_role) !== 'central_manager').map(b => s(b.branch_id)));\nconst mgrOf = Object.fromEntries(branches.map(b => [s(b.branch_id), s(b.manager_name)]));\nconst who = Object.fromEntries(branches.map(b => [s(b.manager_name), { role: s(b.manager_role), branch: s(b.branch_id) }]));\nconst centralRow = branches.find(b => s(b.manager_role) === 'central_manager') || {};\nconst centralName = centralRow.manager_name;\nconst bname = id => s((branches.find(b => s(b.branch_id) === s(id)) || {}).branch_name) || s(id);\nconst approvalOk = /^https?:\\/\\/\\S+$/.test(s(CFG.APPROVAL_BASE_URL)) && !/CHANGE_ME/.test(CFG.APPROVAL_BASE_URL) && s(CFG.APPROVAL_SECRET).length >= 16 && !/CHANGE_ME/.test(CFG.APPROVAL_SECRET);\n\n// ---------- link signing: pure-JS HMAC-SHA256 (no modules needed) ----------\nfunction utf8(str) {\n  const e = encodeURIComponent(str), o = [];\n  for (let i = 0; i < e.length; i++) { if (e[i] === '%') { o.push(parseInt(e.substr(i + 1, 2), 16)); i += 2; } else o.push(e.charCodeAt(i)); }\n  return o;\n}\nfunction sha256(msg) {\n  const K = [], H = [];\n  for (let c = 2, k = 0; k < 64; c++) {\n    let p = true; for (let d = 2; d * d <= c; d++) if (c % d === 0) { p = false; break; }\n    if (!p) continue;\n    if (k < 8) H[k] = (Math.pow(c, 0.5) * 4294967296) | 0;\n    K[k++] = (Math.pow(c, 1 / 3) * 4294967296) | 0;\n  }\n  const b = msg.slice(), bits = b.length * 8;\n  b.push(0x80);\n  while (b.length % 64 !== 56) b.push(0);\n  for (const v of [Math.floor(bits / 4294967296), bits >>> 0]) b.push((v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255);\n  const rr = (x, k) => (x >>> k) | (x << (32 - k));\n  for (let i = 0; i < b.length; i += 64) {\n    const w = [];\n    for (let j = 0; j < 16; j++) w[j] = (b[i + 4 * j] << 24) | (b[i + 4 * j + 1] << 16) | (b[i + 4 * j + 2] << 8) | b[i + 4 * j + 3];\n    for (let j = 16; j < 64; j++) {\n      const s0 = rr(w[j - 15], 7) ^ rr(w[j - 15], 18) ^ (w[j - 15] >>> 3), s1 = rr(w[j - 2], 17) ^ rr(w[j - 2], 19) ^ (w[j - 2] >>> 10);\n      w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0;\n    }\n    let [a, bb, c, d, e, f, g, h] = H;\n    for (let j = 0; j < 64; j++) {\n      const t1 = (h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[j] + w[j]) | 0;\n      const t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;\n    }\n    [a, bb, c, d, e, f, g, h].forEach((v, k) => { H[k] = (H[k] + v) | 0; });\n  }\n  const o = [];\n  for (const v of H) o.push((v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255);\n  return o;\n}\nfunction hmac(key, msg) {\n  let k = utf8(key);\n  if (k.length > 64) k = sha256(k);\n  while (k.length < 64) k.push(0);\n  const inner = sha256(k.map(x => x ^ 0x36).concat(utf8(msg)));\n  return sha256(k.map(x => x ^ 0x5c).concat(inner)).map(x => x.toString(16).padStart(2, '0')).join('');\n}\n// ---------- email / page design (inline CSS, table layout: renders the same in Gmail, Outlook and phones) ----------\nconst esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst FONT = \"-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif\";\nconst TONES = {\n  action:  { c: '#2563eb', bg: '#eff6ff', icon: '&#8644;' },\n  success: { c: '#059669', bg: '#ecfdf5', icon: '&#10003;' },\n  reject:  { c: '#dc2626', bg: '#fef2f2', icon: '&#10005;' },\n  warn:    { c: '#d97706', bg: '#fffbeb', icon: '!' },\n  info:    { c: '#475569', bg: '#f1f5f9', icon: 'i' },\n};\nconst gap = px => `<div style=\"height:${px}px;line-height:${px}px;font-size:0;\">&nbsp;</div>`;\nconst emailShell = ({ preheader, tone, label, title, lead, content, footnote }) => `<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${esc(title)}</title></head>\n<body style=\"margin:0;padding:0;background:#f3f4f6;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;color:#f3f4f6;font-size:1px;\">${esc(preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f3f4f6;\"><tr><td align=\"center\" style=\"padding:32px 12px;\">\n<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:600px;\">\n<tr><td style=\"padding:0 6px 14px;font:700 15px ${FONT};color:#111827;\"><span style=\"display:inline-block;width:10px;height:10px;border-radius:3px;background:${TONES[tone].c};margin-right:8px;\"></span>${esc(CFG.BRAND)}</td></tr>\n<tr><td style=\"background:#ffffff;border:1px solid #e5e7eb;border-radius:14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"height:5px;line-height:5px;font-size:0;background:${TONES[tone].c};border-radius:14px 14px 0 0;\">&nbsp;</td></tr>\n<tr><td style=\"padding:30px 32px 6px;\">\n<div style=\"font:700 11px ${FONT};letter-spacing:1.3px;text-transform:uppercase;color:${TONES[tone].c};\">${esc(label)}</div>\n<div style=\"font:700 24px/1.3 ${FONT};color:#111827;padding-top:8px;\">${esc(title)}</div>\n<div style=\"font:15px/1.6 ${FONT};color:#4b5563;padding-top:8px;\">${esc(lead)}</div>\n</td></tr>\n<tr><td style=\"padding:18px 32px 32px;\">${content}</td></tr>\n</table></td></tr>\n<tr><td style=\"padding:20px 10px 0;font:12px/1.6 ${FONT};color:#9ca3af;text-align:center;\">${esc(CFG.BRAND)} &middot; automated message &middot; ${esc(TODAY)}${footnote ? '<br>' + esc(footnote) : ''}</td></tr>\n</table></td></tr></table></body></html>`;\n\nconst routeCard = (from, to) => `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;\"><tr>\n<td width=\"43%\" style=\"padding:16px 18px;\"><div style=\"font:700 10px ${FONT};letter-spacing:1px;text-transform:uppercase;color:#9ca3af;\">From</div><div style=\"font:700 16px ${FONT};color:#111827;padding-top:4px;\">${esc(from.name)}</div><div style=\"font:12px ${FONT};color:#6b7280;\">${esc(from.id)}</div></td>\n<td width=\"14%\" align=\"center\" style=\"font:700 24px ${FONT};color:#9ca3af;\">&rarr;</td>\n<td width=\"43%\" style=\"padding:16px 18px;\"><div style=\"font:700 10px ${FONT};letter-spacing:1px;text-transform:uppercase;color:#9ca3af;\">To</div><div style=\"font:700 16px ${FONT};color:#111827;padding-top:4px;\">${esc(to.name)}</div><div style=\"font:12px ${FONT};color:#6b7280;\">${esc(to.id)}</div></td>\n</tr></table>`;\n\nconst detailRows = rows => {\n  const list = rows.filter(x => s(x[1]) !== '');\n  return `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">` + list.map(([k, v], i) => {\n    const bd = i < list.length - 1 ? 'border-bottom:1px solid #eef0f4;' : '';\n    return `<tr><td width=\"36%\" style=\"padding:11px 0;${bd}font:13px ${FONT};color:#6b7280;vertical-align:top;\">${esc(k)}</td><td style=\"padding:11px 0;${bd}font:600 14px/1.5 ${FONT};color:#111827;vertical-align:top;\">${esc(v)}</td></tr>`;\n  }).join('') + `</table>`;\n};\n\nconst callout = (tone, text) => `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"background:${TONES[tone].bg};border-left:4px solid ${TONES[tone].c};border-radius:8px;padding:13px 16px;font:13px/1.6 ${FONT};color:#374151;\">${text}</td></tr></table>`;\n\nconst btn = (href, text, bg, color, border) => `<td style=\"border-radius:10px;background:${bg};border:1px solid ${border};\"><a href=\"${esc(href)}\" target=\"_blank\" style=\"display:inline-block;padding:14px 28px;font:700 15px ${FONT};color:${color};text-decoration:none;border-radius:10px;\">${text}</a></td>`;\n\n// full-page HTML shown in the browser after a link click\nconst webPage = ({ tone, title, message, rid, extra }) => `<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${esc(title)}</title></head>\n<body style=\"margin:0;background:#f3f4f6;font-family:${FONT};\">\n<div style=\"min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;\">\n<div style=\"width:100%;max-width:440px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:36px 30px;text-align:center;box-shadow:0 8px 30px rgba(17,24,39,.06);\">\n<div style=\"width:64px;height:64px;line-height:64px;margin:0 auto 20px;border-radius:50%;background:${TONES[tone].bg};color:${TONES[tone].c};font-size:30px;font-weight:700;\">${TONES[tone].icon}</div>\n<h1 style=\"margin:0 0 10px;font-size:22px;line-height:1.3;color:#111827;\">${esc(title)}</h1>\n<p style=\"margin:0;font-size:15px;line-height:1.6;color:#4b5563;\">${esc(message)}</p>\n${extra || ''}\n${rid ? `<div style=\"margin-top:22px;display:inline-block;padding:5px 12px;border-radius:999px;background:#f3f4f6;font-size:12px;color:#6b7280;\">Rescue ${esc(rid)}</div>` : ''}\n<div style=\"margin-top:26px;font-size:12px;color:#9ca3af;\">${esc(CFG.BRAND)} &middot; you can close this tab</div>\n</div></div></body></html>`;\nconst sign = (id, d) => hmac(CFG.APPROVAL_SECRET, `${id}|${d}`).slice(0, 32);\nconst linkFor = (id, d) => `${s(CFG.APPROVAL_BASE_URL).replace(/\\/+$/, '')}/rescue-transfer-confirm?id=${encodeURIComponent(id)}&d=${d}&sig=${sign(id, d)}`;\n\nconst out = [];\nconst touched = new Set();\nlet seq = Math.max(0, ...inv.map(r => n(s(r.inventory_id).replace(/\\D/g, ''))));\nconst newId = () => 'INV' + String(++seq).padStart(5, '0');\nconst email = name => CFG.MANAGER_EMAILS[s(name)] || CFG.FALLBACK_EMAIL;\nconst notify = (name, subject, body) => out.push({ json: { kind: 'notify', to: email(name), subject, body } });\nconst touch = row => { row.last_updated = TODAY; touched.add(row); };\n\n// every rescue_update carries ALL columns, so Google Sheets never blanks a cell by accident\nconst upd = (r, patch) => out.push({ json: { kind: 'rescue_update', rescue_id: s(r.rescue_id), status: s(r.status), executed_at: s(r.executed_at),\n  discount_pct: s(r.discount_pct), batch_allocation: s(r.batch_allocation), result_notes: s(r.result_notes), telegram_status: s(r.telegram_status), ...patch } });\nconst audit = (r, action, details, suffix, user = 'workflow_3', role = 'system', extra = {}) => out.push({ json: { kind: 'audit',\n  log_id: `AUD-${TODAY8}-${r ? s(r.rescue_id) : 'NA'}-${suffix}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,\n  timestamp: TS, user, role, branch_id: r ? s(r.branch_id) : '', action, details: JSON.stringify(details), rescue_id: r ? s(r.rescue_id) : '', ...extra } });\n\n// ---------- helpers ----------\nfunction problemWith(r) {\n  const action = s(r.action).toLowerCase(), br = s(r.branch_id), qty = n(r.quantity), tgt = s(r.target_branch_id), approver = s(r.approved_by);\n  const a = who[approver];\n  const auto = approver === 'system_policy' && CFG.AUTO_APPROVE.includes(action);\n  if (!['transfer', 'discount', 'donate'].includes(action)) return `unknown action \"${action}\"`;\n  if (!stores.has(br)) return `unknown branch \"${br}\"`;\n  if (qty <= 0) return `invalid quantity \"${s(r.quantity)}\"`;\n  if (!approver) return 'no approver recorded';\n  if (action === 'transfer' && approver === 'system_policy') return 'transfers can never be auto-approved';\n  if (action === 'transfer' && (!stores.has(tgt) || tgt === br)) return `invalid target branch \"${tgt}\"`;\n  if (CFG.ENFORCE_ROLES && !auto && !a) return `approver \"${approver}\" is not a known manager`;\n  if (CFG.ENFORCE_ROLES && action === 'transfer' && a.role !== 'central_manager') return `transfers must be approved by the central manager (got ${approver})`;\n  if (CFG.ENFORCE_ROLES && !auto && action !== 'transfer' && a.role !== 'central_manager' && a.branch !== br) return `${approver} does not manage ${br}`;\n  return '';\n}\n\n// live stock, first-expiry-first-out, never touches expired batches\nfunction allocate(r) {\n  const br = s(r.branch_id), pid = s(r.product_id), qty = n(r.quantity);\n  const pool = inv.filter(x => s(x.branch_id) === br && s(x.product_id) === pid && x.quantity > 0 && x.expiry >= TODAY)\n    .sort((x, y) => x.expiry.localeCompare(y.expiry));\n  const available = pool.reduce((t, x) => t + x.quantity, 0);\n  if (available < qty) return { error: `only ${available} non-expired units of ${pid} at ${br}, but ${qty} requested` };\n  let need = qty;\n  const picks = [];\n  for (const row of pool) { if (need <= 0) break; const take = Math.min(need, row.quantity); picks.push({ row, take, before: row.quantity }); need -= take; }\n  return { picks };\n}\n\nfunction fail(r, reason) {\n  const id = s(r.rescue_id), action = s(r.action).toLowerCase();\n  upd(r, { status: 'needs_review', executed_at: '', discount_pct: '', batch_allocation: '', telegram_status: '', result_notes: `Workflow 3 could not execute: ${reason}` });\n  audit(r, 'rescue_execution_blocked', { rescue_id: id, reason }, 'BLK');\n  const subj = `[Needs review] Rescue ${id} was not executed`;\n  const body = `Rescue ${id} (${s(r.action)} of ${s(r.quantity)} x ${products[s(r.product_id)] || s(r.product_id)} at ${s(r.branch_id)}) could not be executed.\\nReason: ${reason}\\nIts status is now \"needs_review\". Fix the cause and set status back to \"approved\" to retry` + (action === 'transfer' ? ' (a new approval e-mail will be sent to the central manager).' : '.');\n  notify(mgrOf[s(r.branch_id)], subj, body);\n  if (action === 'transfer') notify(centralName, subj, body);\n}\n\n// branded e-mail sent to the central manager after a decision (replaces the old \"edit Telegram message\")\nfunction receipt(r, outcome, by, alloc) {\n  const id = s(r.rescue_id), pid = s(r.product_id), br = s(r.branch_id), tgt = s(r.target_branch_id), ok = outcome === 'executed';\n  const html = emailShell({\n    preheader: ok ? `Transfer ${id} approved and executed.` : `Transfer ${id} was rejected. Nothing was moved.`,\n    tone: ok ? 'success' : 'reject', label: 'Decision recorded',\n    title: ok ? 'Transfer approved and executed' : 'Transfer rejected',\n    lead: ok ? 'Inventory has been updated at both branches and both branch managers have been notified.' : 'No stock was moved. The sending branch manager has been notified.',\n    content: routeCard({ name: bname(br), id: br }, { name: bname(tgt), id: tgt }) + gap(18) + detailRows([\n      ['Rescue', id], ['Product', `${products[pid] || pid} (${pid})`], ['Quantity', `${n(r.quantity)} units`],\n      ['Batches', ok ? alloc : ''], ['Decision', `${ok ? 'Approved' : 'Rejected'} by ${by}`], ['Recorded', `${TODAY} ${TS.slice(11, 16)} UTC`],\n    ]),\n  });\n  out.push({ json: { kind: 'approval_receipt', to: email(centralName), subject: `${ok ? 'Approved' : 'Rejected'}: transfer ${id} (${bname(br)} to ${bname(tgt)})`, html } });\n}\n\n// runs the real stock movement. Returns {ok, alloc} or {ok:false, reason}\nfunction execute(r, viaEmail, by) {\n  const id = s(r.rescue_id), action = s(r.action).toLowerCase(), br = s(r.branch_id), pid = s(r.product_id);\n  const qty = n(r.quantity), tgt = s(r.target_branch_id), approver = s(r.approved_by);\n  const al = allocate(r);\n  if (al.error) return { ok: false, reason: al.error };\n  const picks = al.picks;\n  let notes = '', pct = '';\n  if (action === 'discount') {\n    const days = Math.round((new Date(picks[0].row.expiry) - new Date(TODAY)) / 864e5);\n    pct = CFG.DISCOUNT_TIERS.find(([max]) => days <= max)[1];\n    for (const p of picks) { p.row.discount_pct = pct; p.row.discount_until = p.row.expiry; touch(p.row); }\n    notes = `Executed ${TODAY}: ${pct}% discount set on ${qty} units (${days} days to expiry)`;\n  } else if (action === 'donate') {\n    for (const p of picks) { p.row.quantity -= p.take; touch(p.row); }\n    notes = `Executed ${TODAY}: ${qty} units removed from stock for donation`;\n  } else { // transfer\n    for (const p of picks) {\n      p.row.quantity -= p.take; touch(p.row);\n      const dst = inv.find(x => s(x.branch_id) === tgt && s(x.product_id) === pid && s(x.batch_no) === s(p.row.batch_no));\n      if (dst) { dst.quantity += p.take; touch(dst); }\n      else inv.push({ inventory_id: newId(), branch_id: tgt, product_id: pid, batch_no: p.row.batch_no, quantity: p.take,\n        received_date: TODAY, expiry_date: p.row.expiry_date, expiry: p.row.expiry, last_updated: TODAY,\n        discount_pct: '', discount_until: '', isNew: true });\n    }\n    notes = `Executed ${TODAY}: transferred ${qty} units ${br} -> ${tgt}` + (viaEmail ? ` (approved by e-mail link by ${by})` : '');\n  }\n  const alloc = picks.map(p => `${p.row.batch_no}:${p.take}`).join('; ');\n  upd(r, { status: 'executed', executed_at: TS, discount_pct: pct, batch_allocation: alloc, result_notes: notes, telegram_status: viaEmail ? 'approved' : s(r.telegram_status) });\n  audit(r, `rescue_${action}_executed`, { rescue_id: id, product_id: pid, quantity: qty, target_branch: tgt || null, approved_by: approver,\n    email_approved_by: viaEmail ? by : null,\n    batches: picks.map(p => ({ batch_no: p.row.batch_no, take: p.take, qty_before: p.before })), discount_pct: pct || null }, 'EXE',\n    viaEmail ? by : 'workflow_3', viaEmail ? 'central_manager' : 'system',\n    viaEmail ? { decision: 'approved', approval_channel: 'email_link', approved_by_email: email(centralName) } : {});\n\n  const label = `${qty} x ${products[pid] || pid} (${pid})`;\n  if (action === 'discount') notify(mgrOf[br], `Rescue ${id}: apply ${pct}% discount`, `Apply a ${pct}% discount to ${label} at ${br}. Batches: ${alloc}. The discount is recorded on the inventory sheet and runs until the batch expires.`);\n  if (action === 'donate') notify(mgrOf[br], `Rescue ${id}: prepare donation`, `Pull ${label} from the shelf at ${br} for donation. Batches: ${alloc}. Stock has already been removed from the inventory sheet.`);\n  if (action === 'transfer') {\n    notify(mgrOf[br], `Rescue ${id}: send ${qty} units to ${tgt}`, `Pack and send ${label} to ${tgt}. Batches: ${alloc}. Approved by the central manager. Inventory has been updated at both branches.`);\n    notify(mgrOf[tgt], `Rescue ${id}: ${qty} units arriving from ${br}`, `Expect ${label} from ${br}. Batches: ${alloc}. Already added to your inventory sheet.`);\n    receipt(r, 'executed', by, alloc);   // the central manager gets the designed receipt instead of a plain e-mail\n  }\n  return { ok: true, alloc };\n}\n\n// e-mails the central manager an Approve / Reject request. NOTHING is moved until a button is confirmed\nfunction requestApproval(r) {\n  const id = s(r.rescue_id), br = s(r.branch_id), tgt = s(r.target_branch_id), pid = s(r.product_id), qty = n(r.quantity);\n  const al = allocate(r);\n  if (al.error) return fail(r, al.error);\n  if (!approvalOk) return fail(r, 'approval links are not configured (set APPROVAL_BASE_URL and APPROVAL_SECRET in the Plan node)');\n  const first = al.picks[0].row;\n  const days = Math.round((new Date(first.expiry) - new Date(TODAY)) / 864e5);\n  const alloc = al.picks.map(p => `${p.row.batch_no}:${p.take}`).join('; ');\n  const pname = products[pid] || pid;\n  const notes = s(r.result_notes).slice(0, 300);\n  const html = emailShell({\n    preheader: `${qty} x ${pname}: ${bname(br)} to ${bname(tgt)}. Approve or reject with one click.`,\n    tone: 'action', label: 'Action required', title: 'Transfer approval needed',\n    lead: `Rescue ${id} is waiting for your decision. Review the details below, then approve or reject.`,\n    footnote: 'The buttons above are personal to you. Please do not forward this email.',\n    content: routeCard({ name: bname(br), id: br }, { name: bname(tgt), id: tgt }) + gap(18) + detailRows([\n      ['Rescue', id], ['Product', `${pname} (${pid})`], ['Quantity', `${qty} units`],\n      ['Batches (first expiry first)', alloc], ['Earliest expiry', `${first.expiry} (${days <= 0 ? 'today' : days === 1 ? 'in 1 day' : `in ${days} days`})`],\n      ['Requested by', s(r.approved_by)], ['Notes', notes],\n    ]) + gap(20) + callout('warn', '<strong>Stock is not moved until you approve.</strong> You will be asked to confirm on the next page, and ignoring this email changes nothing.')\n      + gap(24) + `<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr>${btn(linkFor(id, 'a'), 'Approve transfer', '#059669', '#ffffff', '#059669')}<td width=\"12\"></td>${btn(linkFor(id, 'r'), 'Reject', '#ffffff', '#b91c1c', '#fca5a5')}</tr></table>`,\n  });\n  out.push({ json: { kind: 'approval_request', rescue_id: id, to: email(centralName), subject: `Action required: approve transfer ${id} (${qty} x ${pname}, ${bname(br)} to ${bname(tgt)})`, html } });\n  upd(r, { telegram_status: 'sent', result_notes: (s(r.result_notes) + ` | Approval e-mail sent ${TS}`).slice(0, 500) });\n  audit(r, 'rescue_transfer_approval_requested', { rescue_id: id, quantity: qty, from: br, to: tgt, sent_to: email(centralName) }, 'REQ', 'workflow_3', 'system', { approval_channel: 'email_link', approved_by_email: email(centralName) });\n}\n\n// ================= MODE A: Approve / Reject click (POST from the confirmation page) =================\nif (cb) {\n  const rid = s(cb.rescue_id), d = s(cb.d);\n  const r = rescue.find(x => s(x.rescue_id) === rid);\n  const by = s(centralName) || 'Central manager';\n  const page = (tone, title, message) => out.push({ json: { kind: 'approval_page', html: webPage({ tone, title, message, rid }) } });\n  const channel = decision => ({ decision, approval_channel: 'email_link', approved_by_email: email(centralName) });\n\n  if (!approvalOk || !['a', 'r'].includes(d) || !rid || s(cb.sig) !== sign(rid, d)) {\n    page('warn', 'This link is not valid', 'The approval link is incomplete, was altered, or is no longer recognised. Please use the buttons in the original email.');\n    audit(r, 'rescue_transfer_invalid_approval_link', { rescue_id: rid, decision_code: d }, 'UNA', 'unknown', 'external', { rescue_id: rid, approval_channel: 'email_link' });\n  } else if (!r) {\n    page('warn', 'Rescue not found', `${rid} was not found in the rescue log.`);\n  } else if (!(s(r.status).toLowerCase() === 'approved' && s(r.action).toLowerCase() === 'transfer' && s(r.telegram_status).toLowerCase() === 'sent')) {\n    page('info', 'Already processed', `This transfer was already handled (status: ${s(r.status)}). No further action is needed.`);\n  } else if (d === 'r') {\n    const id = s(r.rescue_id), br = s(r.branch_id), tgt = s(r.target_branch_id);\n    upd(r, { status: 'rejected', telegram_status: 'rejected', result_notes: `Transfer rejected by ${by} via e-mail link on ${TS}` });\n    audit(r, 'rescue_transfer_rejected_email', { rescue_id: id, by }, 'REJ', by, 'central_manager', channel('rejected'));\n    notify(mgrOf[br], `Rescue ${id}: transfer rejected`, `The transfer of ${s(r.quantity)} x ${products[s(r.product_id)] || s(r.product_id)} from ${br} to ${tgt} was rejected by ${by}. Nothing was moved.`);\n    receipt(r, 'rejected', by, '');\n    page('reject', 'Transfer rejected', 'Nothing was moved. The sending branch manager has been notified and you will receive a confirmation email.');\n  } else {\n    const problem = problemWith(r);\n    const res = problem ? { ok: false, reason: problem } : execute(r, true, by);\n    if (res.ok) page('success', 'Transfer approved', 'The transfer was executed and inventory has been updated at both branches. Both managers have been notified and you will receive a confirmation email.');\n    else { fail(r, res.reason); page('warn', 'Approved, but not executed', `The transfer could not be executed: ${res.reason}. It was marked \"needs review\" and the managers have been notified.`); }\n  }\n} else {\n// ================= MODE B: normal queue (cron / manual / called by WF2) =================\n  const queue = rescue.filter(r => s(r.status).toLowerCase() === 'approved').sort((a, b) => day(a.date).localeCompare(day(b.date)));\n  for (const r of queue) {\n    const action = s(r.action).toLowerCase();\n    const problem = problemWith(r);\n    if (problem) { fail(r, problem); continue; }\n    if (action === 'transfer') {\n      if (s(r.telegram_status) === '') requestApproval(r);   // 'sent' = still waiting for the click, anything else = already handled\n      continue;\n    }\n    const res = execute(r, false, '');\n    if (!res.ok) fail(r, res.reason);\n  }\n}\n\n// ---------- inventory writes ----------\nfor (const row of inv) {\n  if (row.isNew) out.push({ json: { kind: 'inv_append', inventory_id: row.inventory_id, branch_id: row.branch_id, product_id: row.product_id, batch_no: row.batch_no, quantity: row.quantity, received_date: row.received_date, expiry_date: row.expiry_date, last_updated: TODAY, discount_pct: row.discount_pct, discount_until: row.discount_until } });\n  else if (touched.has(row)) out.push({ json: { kind: 'inv_update', inventory_id: row.inventory_id, quantity: row.quantity, last_updated: TODAY, discount_pct: row.discount_pct, discount_until: row.discount_until } });\n}\n\n// de-duplicate emails (same person, same subject)\nconst seen = new Set();\nreturn out.filter(o => { if (o.json.kind !== 'notify') return true; const k = o.json.to + '|' + o.json.subject; if (seen.has(k)) return false; seen.add(k); return true; });"
+      },
+      "name": "Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        672
+      ],
+      "id": "b95e583e-63e1-40b4-8bc6-a9f799bfaa31"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "inv_update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "ec676013-cc1d-4802-9780-cea28744105f"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "inv_update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "inv_append",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "3b5d8c54-f1a1-42e2-8076-172e508a8c63"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "inv_append"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "rescue_update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "19716875-2895-4a6b-8cfc-7790446f0d75"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "rescue_update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "audit",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "c6939609-99c5-4f5b-83f9-ddebfd8fb266"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "audit"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "notify",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a2786f31-e92b-48b3-8b6e-1d13bdb53a58"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "notify"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "approval_request",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "aed1f173-8ecf-4b69-bb7f-054ae4ab51e6"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "approval_request"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "approval_receipt",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "82fa5f80-0a1c-4654-ac50-1139c01a3283"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "approval_receipt"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "approval_page",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "7770980e-1175-4e3e-8570-c3a5ceb7236b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "approval_page"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Route by kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        1488,
+        576
+      ],
+      "id": "a6fc79bd-603a-49a9-a30d-1698c5f56100"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1852356198,
+          "mode": "list",
+          "cachedResultName": "inventory"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "inventory_id",
+              "displayName": "inventory_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch_id",
+              "displayName": "branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "product_id",
+              "displayName": "product_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_no",
+              "displayName": "batch_no",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_date",
+              "displayName": "received_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expiry_date",
+              "displayName": "expiry_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_updated",
+              "displayName": "last_updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "discount_pct",
+              "displayName": "discount_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "discount_until",
+              "displayName": "discount_until",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Update inventory",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1712,
+        384
+      ],
+      "id": "c0b973b9-3f95-40f5-8e3c-77589f683887"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1852356198,
+          "mode": "list",
+          "cachedResultName": "inventory"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "inventory_id",
+              "displayName": "inventory_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch_id",
+              "displayName": "branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "product_id",
+              "displayName": "product_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_no",
+              "displayName": "batch_no",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_date",
+              "displayName": "received_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expiry_date",
+              "displayName": "expiry_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_updated",
+              "displayName": "last_updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "discount_pct",
+              "displayName": "discount_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "discount_until",
+              "displayName": "discount_until",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append inventory (transfer arrivals)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1712,
+        576
+      ],
+      "id": "30387a83-202d-4d4f-b866-149630b68847"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 453776460,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "rescue_id": "={{ $json.rescue_id }}",
+            "status": "={{ $json.status }}",
+            "executed_at": "={{ $json.executed_at }}",
+            "discount_pct": "={{ $json.discount_pct }}",
+            "batch_allocation": "={{ $json.batch_allocation }}",
+            "result_notes": "={{ $json.result_notes }}",
+            "telegram_status": "={{ $json.telegram_status }}"
+          },
+          "matchingColumns": [
+            "rescue_id"
+          ],
+          "schema": [
+            {
+              "id": "rescue_id",
+              "displayName": "rescue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "branch_id",
+              "displayName": "branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "product_id",
+              "displayName": "product_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "target_branch_id",
+              "displayName": "target_branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "approved_by",
+              "displayName": "approved_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "result_notes",
+              "displayName": "result_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "executed_at",
+              "displayName": "executed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "discount_pct",
+              "displayName": "discount_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "batch_allocation",
+              "displayName": "batch_allocation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sold_pct",
+              "displayName": "sold_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confirmation_requested_at",
+              "displayName": "confirmation_requested_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confirmed_by",
+              "displayName": "confirmed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confirmed_by_email",
+              "displayName": "confirmed_by_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confirmed_at",
+              "displayName": "confirmed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "telegram_status",
+              "displayName": "telegram_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Update rescue_log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1712,
+        768
+      ],
+      "id": "d8825205-eee7-480e-8a3e-2a22334d102b"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2057664536,
+          "mode": "list",
+          "cachedResultName": "audit_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ $json.log_id }}",
+            "timestamp": "={{ $json.timestamp }}",
+            "user": "={{ $json.user }}",
+            "role": "={{ $json.role }}",
+            "branch_id": "={{ $json.branch_id }}",
+            "action": "={{ $json.action }}",
+            "details": "={{ $json.details }}",
+            "rescue_id": "={{ $json.rescue_id }}",
+            "approved_by_email": "={{ $json.approved_by_email }}",
+            "approval_channel": "={{ $json.approval_channel }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "user",
+              "displayName": "user",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch_id",
+              "displayName": "branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rescue_id",
+              "displayName": "rescue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_by_email",
+              "displayName": "approved_by_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_channel",
+              "displayName": "approval_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append audit_log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1712,
+        960
+      ],
+      "id": "9483e7cc-8184-4d1b-9432-f31ba6762eb4"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "name": "Send notification",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1712,
+        1152
+      ],
+      "id": "942047a3-e387-4cd4-9891-f7ea8b068334"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "name": "Daily 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        1760
+      ],
+      "id": "8ecbf623-6a52-4406-914b-127ae2594d3d"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_SECOND",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 294388107,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "options": {}
+      },
+      "name": "Get rescue_log (FU)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        1760
+      ],
+      "id": "72b657e5-7ce1-4e64-b87d-c5e486f34556",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_SECOND",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1703517142,
+          "mode": "list",
+          "cachedResultName": "sales_history"
+        },
+        "options": {}
+      },
+      "name": "Get sales_history",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        1760
+      ],
+      "id": "74060240-6ffa-4c96-bfd5-0f5aa77b38ed",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_SECOND",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 934873203,
+          "mode": "list",
+          "cachedResultName": "branches"
+        },
+        "options": {}
+      },
+      "name": "Get branches (FU)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        1760
+      ],
+      "id": "930d142a-03f6-4bcb-a482-12aba35c6865",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Workflow 3 / Follow-up: sell-through, stale-action reminders, weekly report =====\n// n8n Code node, mode: \"Run Once for All Items\". Runs daily.\nconst CFG = {\n  FALLBACK_EMAIL: 'manager@example.com',       // same as Workflow 2 / Plan node\n  MANAGER_EMAILS: {},                        // same map as in the Plan node\n  FOLLOWUP_DAYS: 14,                         // measure sell-through this long after execution\n  STALE_APPROVED_DAYS: 2,                    // approved but never executed\n  STALE_APPROVAL_DAYS: 1,                    // transfer waiting for the approval e-mail to be answered\n  STALE_PENDING_DAYS: 3,                     // still waiting for human approval\n  LOW_SELL_THROUGH: 40,                      // % below which we escalate\n  REPORT_DAY: 1,                             // 1 = Monday (UTC)\n  REPORT_LOOKBACK_DAYS: typeof __LOOKBACK !== 'undefined' ? __LOOKBACK : 7,\n};\nconst NOW = typeof __NOW !== 'undefined' ? new Date(__NOW) : new Date();\nconst TS = NOW.toISOString();\nconst TODAY = TS.slice(0, 10);\nconst DAY = 864e5;\n\nconst s = v => String(v ?? '').trim();\nconst n = v => Number(s(v).replace(/,/g, '')) || 0;\nconst day = v => {\n  const t = s(v);\n  if (!t) return '';\n  if (/^\\d{5}$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + Number(t) * DAY).toISOString().slice(0, 10);\n  const d = new Date(t);\n  return isNaN(d) ? '' : d.toISOString().slice(0, 10);\n};\nconst addDays = (d, k) => new Date(new Date(d).getTime() + k * DAY).toISOString().slice(0, 10);\nconst ageDays = d => Math.floor((new Date(TODAY) - new Date(d)) / DAY);\n\nconst rescue = $('Get rescue_log (FU)').all().map(i => i.json);\nconst sales = $('Get sales_history').all().map(i => ({ b: s(i.json.branch_id), p: s(i.json.product_id), w: day(i.json.week_start), u: n(i.json.units_sold) }));\nconst branches = $('Get branches (FU)').all().map(i => i.json);\nconst mgrOf = Object.fromEntries(branches.map(b => [s(b.branch_id), s(b.manager_name)]));\nconst centralName = (branches.find(b => s(b.manager_role) === 'central_manager') || {}).manager_name;\nconst email = name => CFG.MANAGER_EMAILS[s(name)] || CFG.FALLBACK_EMAIL;\n\nconst out = [];\nconst soldNow = {};   // rescue_id -> pct computed in this run (for the report)\n\n// ---- A. sell-through for executed rows ----\nconst dataThrough = sales.length ? addDays(sales.map(x => x.w).sort().pop(), 7) : '';\nconst low = [];\nfor (const r of rescue.filter(r => s(r.status).toLowerCase() === 'executed' && s(r.sold_pct) === '')) {\n  const id = s(r.rescue_id), action = s(r.action).toLowerCase(), qty = n(r.quantity);\n  if (action === 'donate') { out.push({ json: { kind: 'rescue_update', rescue_id: id, sold_pct: 'n/a' } }); continue; }\n  const base = day(r.executed_at) || day(r.date);\n  if (!base || ageDays(base) < CFG.FOLLOWUP_DAYS) continue;                 // too early\n  if (!dataThrough || dataThrough < addDays(base, CFG.FOLLOWUP_DAYS)) continue; // sales data does not cover the window yet\n  const where = action === 'transfer' ? s(r.target_branch_id) : s(r.branch_id);\n  const sold = sales.filter(x => x.b === where && x.p === s(r.product_id) && x.w >= addDays(base, -6) && x.w < addDays(base, CFG.FOLLOWUP_DAYS)).reduce((t, x) => t + x.u, 0);\n  const pct = qty ? Math.min(100, Math.round(100 * sold / qty)) : 0;\n  soldNow[id] = pct;\n  out.push({ json: { kind: 'rescue_update', rescue_id: id, sold_pct: pct } });\n  if (pct < CFG.LOW_SELL_THROUGH) low.push(`${id}: ${action} of ${qty} x ${s(r.product_id)} sold only ~${pct}% in ${CFG.FOLLOWUP_DAYS} days`);\n}\nif (low.length) out.push({ json: { kind: 'notify', to: email(centralName), subject: `Low sell-through on ${low.length} rescue action(s)`, body: `These rescue actions sold below ${CFG.LOW_SELL_THROUGH}%. Consider a deeper discount or donation:\\n\\n` + low.join('\\n') } });\n\n// ---- B. stale actions -> one digest per recipient ----\nconst digest = {};\nconst add = (name, line) => { const to = email(name); (digest[to] = digest[to] || []).push(line); };\nfor (const r of rescue) {\n  const st = s(r.status).toLowerCase(), age = ageDays(day(r.date)), id = s(r.rescue_id);\n  const line = `${id}: ${s(r.action)} ${s(r.quantity)} x ${s(r.product_id)} at ${s(r.branch_id)}`;\n  const waitingApproval = st === 'approved' && s(r.action).toLowerCase() === 'transfer' && s(r.telegram_status).toLowerCase() === 'sent';\n  if (waitingApproval) { if (age >= CFG.STALE_APPROVAL_DAYS) add(centralName, `${line} - waiting for your approval for ${age} days (use the Approve / Reject buttons in the approval email; to get a new email, clear telegram_status in rescue_log)`); }\n  else if (st === 'approved' && age >= CFG.STALE_APPROVED_DAYS) add(mgrOf[s(r.branch_id)], `${line} - approved ${age} days ago and still not executed`);\n  if (st === 'needs_review') { add(mgrOf[s(r.branch_id)], `${line} - failed execution, needs review (${s(r.result_notes)})`); }\n  if (st === 'pending' && age >= CFG.STALE_PENDING_DAYS) add(s(r.action).toLowerCase() === 'transfer' ? centralName : mgrOf[s(r.branch_id)], `${line} - waiting for your approval for ${age} days`);\n}\nfor (const [to, lines] of Object.entries(digest)) out.push({ json: { kind: 'notify', to, subject: `Rescue reminders (${lines.length})`, body: 'These rescue actions need attention:\\n\\n' + [...new Set(lines)].join('\\n') } });\n\n// ---- C. weekly report ----\nif (NOW.getUTCDay() === CFG.REPORT_DAY || typeof __FORCE_REPORT !== 'undefined') {\n  const start = addDays(TODAY, -CFG.REPORT_LOOKBACK_DAYS), groups = {};\n  const g = (b, a) => groups[b + '|' + a] = groups[b + '|' + a] || { b, a, count: 0, units: 0, sold: [] };\n  for (const r of rescue) {\n    const st = s(r.status).toLowerCase();\n    if (st === 'executed') {\n      const d = day(r.executed_at) || day(r.date);\n      if (d < start || d > TODAY) continue;\n      const x = g(s(r.branch_id), s(r.action).toLowerCase()); x.count++; x.units += n(r.quantity);\n      const p = soldNow[s(r.rescue_id)] ?? (s(r.sold_pct) !== '' && !isNaN(Number(r.sold_pct)) ? Number(r.sold_pct) : null);\n      if (p !== null) x.sold.push(p);\n    } else if (st === 'needs_review') { const x = g(s(r.branch_id), 'needs_review'); x.count++; x.units += n(r.quantity); }\n  }\n  for (const x of Object.values(groups)) out.push({ json: { kind: 'report', report_date: TODAY, period_start: start, period_end: TODAY, branch_id: x.b, action: x.a, count: x.count, units: x.units, avg_sold_pct: x.sold.length ? Math.round(x.sold.reduce((t, v) => t + v, 0) / x.sold.length) : '' } });\n}\nreturn out;\n"
+      },
+      "name": "Follow-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        1760
+      ],
+      "id": "adbb233c-1b54-4a9a-97cf-d48f04363d17"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "rescue_update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "958cf94d-3f6f-48fe-bbef-4c61da0eaa5c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "rescue_update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "report",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "173bafca-8972-42fa-92e6-d4c733e8f090"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "report"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "notify",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "6b31d541-5855-4e5d-b350-bb6df1ee8133"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "notify"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Route by kind (FU)",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        1120,
+        1744
+      ],
+      "id": "bda52452-57bc-406a-8143-0a79f1d36101"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_SECOND",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 294388107,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "rescue_id": "={{ $json.rescue_id }}",
+            "sold_pct": "={{ $json.sold_pct }}"
+          },
+          "matchingColumns": [
+            "rescue_id"
+          ],
+          "schema": [
+            {
+              "id": "rescue_id",
+              "displayName": "rescue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch_id",
+              "displayName": "branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "product_id",
+              "displayName": "product_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "target_branch_id",
+              "displayName": "target_branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_by",
+              "displayName": "approved_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result_notes",
+              "displayName": "result_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executed_at",
+              "displayName": "executed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "discount_pct",
+              "displayName": "discount_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_allocation",
+              "displayName": "batch_allocation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sold_pct",
+              "displayName": "sold_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Update sold_pct",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        1568
+      ],
+      "id": "5924a296-24c0-42bd-bc2b-e99e42588a3e"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_SECOND",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1636060008,
+          "mode": "list",
+          "cachedResultName": "reports"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "report_date": "={{ $json.report_date }}",
+            "period_start": "={{ $json.period_start }}",
+            "period_end": "={{ $json.period_end }}",
+            "branch_id": "={{ $json.branch_id }}",
+            "action": "={{ $json.action }}",
+            "count": "={{ $json.count }}",
+            "units": "={{ $json.units }}",
+            "avg_sold_pct": "={{ $json.avg_sold_pct }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "report_date",
+              "displayName": "report_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "period_start",
+              "displayName": "period_start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "period_end",
+              "displayName": "period_end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch_id",
+              "displayName": "branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "count",
+              "displayName": "count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "units",
+              "displayName": "units",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "avg_sold_pct",
+              "displayName": "avg_sold_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        1760
+      ],
+      "id": "edb22d40-6120-46d0-a313-4cb21801effc"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "name": "Send reminder (FU)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1344,
+        1952
+      ],
+      "id": "06b0bd31-e6e3-43e1-9c8e-859605b990c9"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "name": "Trigger from WF2",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        144,
+        768
+      ],
+      "id": "4aa85564-c2e1-40da-a2ff-4a3bdbfa5bbb",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rescue-transfer-decision",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Approval decision (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        384
+      ],
+      "id": "5f471877-80bc-44f6-9212-43074193a77f",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Accepts only the confirmation form POST (or a direct hit with the same fields). Always returns ONE item so the webhook always gets an answer.\n// The signature is verified in the Plan node, where the secret lives.\nconst u = $input.first().json;\nconst src = Object.assign({}, u.query || {}, u.body || {});\nreturn [{ json: {\n  rescue_id: String(src.id || '').trim(),\n  d: String(src.d || '').trim(),\n  sig: String(src.sig || '').trim(),\n} }];\n"
+      },
+      "name": "Parse approval click",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        144,
+        384
+      ],
+      "id": "88646d95-f111-44f2-b4f9-656f53a45d0b",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "path": "rescue-transfer-confirm",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Approval link (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -336
+      ],
+      "id": "b8be3d2c-90ca-40c1-8860-816617ba4b26"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Step 1 of the approval: the e-mail button opens THIS page (GET). It only shows a confirmation button.\n// Nothing is approved or rejected until the button is pressed (POST), so e-mail scanners / link previews cannot trigger a decision.\nconst CFG = { BRAND: 'Food Rescue Desk' };   // keep the same name as in the Plan node\nconst TODAY = new Date().toISOString().slice(0, 10);\nconst s = v => String(v ?? '').trim();\nconst esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst FONT = \"-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif\";\nconst TONES = {\n  action:  { c: '#2563eb', bg: '#eff6ff', icon: '&#8644;' },\n  success: { c: '#059669', bg: '#ecfdf5', icon: '&#10003;' },\n  reject:  { c: '#dc2626', bg: '#fef2f2', icon: '&#10005;' },\n  warn:    { c: '#d97706', bg: '#fffbeb', icon: '!' },\n  info:    { c: '#475569', bg: '#f1f5f9', icon: 'i' },\n};\n// full-page HTML shown in the browser after a link click\nconst webPage = ({ tone, title, message, rid, extra }) => `<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${esc(title)}</title></head>\n<body style=\"margin:0;background:#f3f4f6;font-family:${FONT};\">\n<div style=\"min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;\">\n<div style=\"width:100%;max-width:440px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:36px 30px;text-align:center;box-shadow:0 8px 30px rgba(17,24,39,.06);\">\n<div style=\"width:64px;height:64px;line-height:64px;margin:0 auto 20px;border-radius:50%;background:${TONES[tone].bg};color:${TONES[tone].c};font-size:30px;font-weight:700;\">${TONES[tone].icon}</div>\n<h1 style=\"margin:0 0 10px;font-size:22px;line-height:1.3;color:#111827;\">${esc(title)}</h1>\n<p style=\"margin:0;font-size:15px;line-height:1.6;color:#4b5563;\">${esc(message)}</p>\n${extra || ''}\n${rid ? `<div style=\"margin-top:22px;display:inline-block;padding:5px 12px;border-radius:999px;background:#f3f4f6;font-size:12px;color:#6b7280;\">Rescue ${esc(rid)}</div>` : ''}\n<div style=\"margin-top:26px;font-size:12px;color:#9ca3af;\">${esc(CFG.BRAND)} &middot; you can close this tab</div>\n</div></div></body></html>`;\nconst q = $input.first().json.query || {};\nconst id = s(q.id), d = s(q.d), sig = s(q.sig);\nif (!id || !['a', 'r'].includes(d) || !sig) {\n  return [{ json: { html: webPage({ tone: 'warn', title: 'This link is not valid', message: 'The approval link is incomplete. Please use the buttons in the original email.' }) } }];\n}\nconst approve = d === 'a';\nconst T = approve ? 'success' : 'reject';\nconst form = `<form method=\"POST\" action=\"rescue-transfer-decision\" style=\"margin:26px 0 0;\">\n<input type=\"hidden\" name=\"id\" value=\"${esc(id)}\"><input type=\"hidden\" name=\"d\" value=\"${esc(d)}\"><input type=\"hidden\" name=\"sig\" value=\"${esc(sig)}\">\n<button type=\"submit\" style=\"width:100%;padding:15px 20px;border:0;border-radius:10px;background:${TONES[T].c};color:#ffffff;font:700 16px ${FONT};cursor:pointer;\">${approve ? 'Yes, approve transfer' : 'Yes, reject transfer'}</button>\n</form>`;\nreturn [{ json: { html: webPage({\n  tone: approve ? 'action' : 'warn',\n  title: approve ? 'Approve this transfer?' : 'Reject this transfer?',\n  message: approve ? 'Stock will be moved between the two branches as soon as you confirm. Both branch managers will be notified.' : 'Nothing will be moved and the sending branch manager will be notified.',\n  rid: id, extra: form,\n}) } }];\n"
+      },
+      "name": "Build confirm page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -336
+      ],
+      "id": "1c78f51a-3903-4180-8381-4366be2e882f"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Respond: confirm page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        -336
+      ],
+      "id": "e388c18c-e05c-4488-be2e-3c617288fe53"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Food Rescue Desk"
+        }
+      },
+      "name": "Email: ask transfer approval",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1712,
+        1344
+      ],
+      "id": "1a547e88-80a6-4117-82fa-4df2db8676e1"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Food Rescue Desk"
+        }
+      },
+      "name": "Email: decision receipt",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1712,
+        0
+      ],
+      "id": "ba7bae99-1d69-4988-b983-53e9b0fc83d1"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Respond: decision page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1712,
+        192
+      ],
+      "id": "b8782cc7-d402-4793-babd-b18b2136455d"
+    }
+  ],
+  "connections": {
+    "Every 15 min": {
+      "main": [
+        [
+          {
+            "node": "Get rescue_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "Get rescue_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger from WF2": {
+      "main": [
+        [
+          {
+            "node": "Get rescue_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rescue_log": {
+      "main": [
+        [
+          {
+            "node": "Get inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get inventory": {
+      "main": [
+        [
+          {
+            "node": "Get branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get branches": {
+      "main": [
+        [
+          {
+            "node": "Get products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get products": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Route by kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by kind": {
+      "main": [
+        [
+          {
+            "node": "Update inventory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append inventory (transfer arrivals)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update rescue_log",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append audit_log",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email: ask transfer approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email: decision receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: decision page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 08:00": {
+      "main": [
+        [
+          {
+            "node": "Get rescue_log (FU)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rescue_log (FU)": {
+      "main": [
+        [
+          {
+            "node": "Get sales_history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sales_history": {
+      "main": [
+        [
+          {
+            "node": "Get branches (FU)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get branches (FU)": {
+      "main": [
+        [
+          {
+            "node": "Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Route by kind (FU)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by kind (FU)": {
+      "main": [
+        [
+          {
+            "node": "Update sold_pct",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send reminder (FU)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval decision (POST)": {
+      "main": [
+        [
+          {
+            "node": "Parse approval click",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse approval click": {
+      "main": [
+        [
+          {
+            "node": "Get rescue_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval link (GET)": {
+      "main": [
+        [
+          {
+            "node": "Build confirm page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build confirm page": {
+      "main": [
+        [
+          {
+            "node": "Respond: confirm page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c8294ab3-4ecd-4c22-b088-a8989c94ba38",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "xbpC4Onc5L54MjT8",
+  "tags": []
+}

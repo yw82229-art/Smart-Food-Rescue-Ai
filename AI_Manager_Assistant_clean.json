@@ -1,0 +1,294 @@
+{
+  "name": "AI Manager Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nlet text = '';\n\nif (res.output) {\n  text = String(res.output).trim();\n}\n\nif (!text) {\n  text = 'معلش، مقدرتش أجاوب على السؤال ده من البيانات المتاحة.';\n}\n\nreturn [{ json: { text } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        208
+      ],
+      "id": "7e782032-29ff-4e69-97f6-fa34ecf888a1",
+      "name": "Extract Answer"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inv = $('Get Inventory').all().map(i => i.json);\nconst sales = $('Get Sales').all().map(i => i.json);\nconst chat = $('Manager Question').first().json;\nconst question = String((chat.message && chat.message.text) || '').trim();\n\n// تاريخ البيانات (عدله هنا لو اتغير)\nconst TODAY = '2026-12-30';\n\nconst val = (o, keys) => {\n  for (const k of keys) if (o[k] !== undefined && o[k] !== '') return o[k];\n  return '';\n};\n\nconst stockMap = {};\nfor (const r of inv) {\n  const key = val(r, ['branch_id']) + ' | ' + val(r, ['product_id']);\n  stockMap[key] = (stockMap[key] || 0) + (Number(val(r, ['quantity'])) || 0);\n}\nconst stock = Object.keys(stockMap).sort()\n  .map(k => k + ' = ' + stockMap[k] + ' units')\n  .join('\\n');\n\nconst salesMap = {};\nconst weeks = new Set();\nfor (const s of sales) {\n  const w = String(val(s, ['week_start', 'sale_date', 'date'])).slice(0, 10);\n  if (!w) continue;\n  weeks.add(w);\n  const key = w + '|' + val(s, ['branch_id']) + '|' + val(s, ['product_id']);\n  salesMap[key] = (salesMap[key] || 0) + (Number(val(s, ['units_sold', 'quantity', 'qty'])) || 0);\n}\nconst recent = [...weeks].sort().slice(-8);\nconst salesText = recent.map(w => {\n  const parts = Object.keys(salesMap).filter(k => k.startsWith(w + '|')).sort()\n    .map(k => k.slice(w.length + 1).replace('|', ' ') + '=' + salesMap[k]);\n  return w + ': ' + parts.join(', ');\n}).join('\\n');\n\nconst prompt =\n  'You are the inventory manager assistant for a company with 3 branches (B01, B02, B03).\\n' +\n  'Current stock by branch and product:\\n' + stock + '\\n\\n' +\n  'Weekly sales by branch and product (week starting):\\n' + salesText + '\\n\\n' +\n  'Sales are recorded per week, not per day.\\n' +\n  'The data is as of ' + TODAY + '. Treat ' + TODAY + ' as today. Never use any other date as today. For words like today, this week, last week, or yesterday, count from ' + TODAY + '.\\n' +\n  'Always end your answer with the data date, in the same language as the answer, like: (البيانات حتى ' + TODAY + ').\\n' +\n  'Answer in the same language the manager used. If the question is in Arabic, answer in Egyptian Arabic. Short and clear, using only the data above.\\n' +\n  'If the answer is not in the data, say you do not have it.\\n\\n' +\n  'Manager question: ' + question;\n\nreturn [{ json: { question, stock, salesText, prompt } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        208
+      ],
+      "id": "5de66531-9993-43bf-8637-9eff18821e1d",
+      "name": "Build Prompt"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1132689931,
+          "mode": "list",
+          "cachedResultName": "sales_history"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        208
+      ],
+      "id": "1dcea249-f367-4ab8-bc44-1dfe2331556e",
+      "name": "Get Sales",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1852356198,
+          "mode": "list",
+          "cachedResultName": "inventory"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -16,
+        208
+      ],
+      "id": "52373547-657a-427b-8c6c-50a6e8437f8c",
+      "name": "Get Inventory",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        656,
+        208
+      ],
+      "id": "1cc9f9ce-a940-4661-a805-7c8679572b12",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "chatIds": "YOUR_TELEGRAM_CHAT_ID"
+        }
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -224,
+        208
+      ],
+      "id": "196e1e78-4456-435d-8d70-683dd3e3c52c",
+      "name": "Manager Question"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        208
+      ],
+      "id": "607faf4c-12b0-4e50-ac82-1bf7fcc244ed",
+      "name": "Reply to Manager"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        608,
+        432
+      ],
+      "id": "dc4ba77d-be59-458e-84a5-4e1f39a6c4ba",
+      "name": "Gemini Model"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Manager Question').first().json.message.chat.id }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        432
+      ],
+      "id": "0761eaeb-4e65-4e3a-8024-a9d916f64110",
+      "name": "Chat Memory"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 453776460,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        448
+      ],
+      "id": "69f3515f-7e65-4142-99ce-10faab296c5f",
+      "name": "Get row(s) in sheet in Google Sheets"
+    }
+  ],
+  "connections": {
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sales": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Inventory": {
+      "main": [
+        [
+          {
+            "node": "Get Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Extract Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Answer": {
+      "main": [
+        [
+          {
+            "node": "Reply to Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manager Question": {
+      "main": [
+        [
+          {
+            "node": "Get Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet in Google Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "fe752801-6809-4ae5-9672-2cdc2e869932",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "ZG1YhIoXiNQMEUc9",
+  "tags": []
+}

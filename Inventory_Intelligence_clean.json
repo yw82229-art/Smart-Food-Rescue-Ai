@@ -1,0 +1,681 @@
+{
+  "name": "Inventory Intelligence",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "343e3a84-f8fb-45ec-a2bc-86e9708f430b",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2e40cbec-6b0c-4ed0-a422-d878331a7b95",
+              "name": "reference_date",
+              "value": "2026-11-30",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        144,
+        0
+      ],
+      "id": "b78b7e3b-7f81-4ad8-bf3f-0bcb9dbf831b",
+      "name": "Set Reference Date"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 396048889,
+          "mode": "list",
+          "cachedResultName": "branches"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        304,
+        0
+      ],
+      "id": "c10023cb-d022-454c-b38c-6ae71ac3103b",
+      "name": "Read branches",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 440834724,
+          "mode": "list",
+          "cachedResultName": "products"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        464,
+        0
+      ],
+      "id": "6bd1d818-b72d-4f3b-aba2-63755b9eff31",
+      "name": "Read products",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1852356198,
+          "mode": "list",
+          "cachedResultName": "inventory"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        624,
+        0
+      ],
+      "id": "cc639097-0fbb-4078-9436-2e99b2d3c4fc",
+      "name": "Read inventory",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1132689931,
+          "mode": "list",
+          "cachedResultName": "sales_history"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        800,
+        0
+      ],
+      "id": "885c7b42-0f8c-4ba0-bd72-fc3a3818f91d",
+      "name": "Read sales_history",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const refDate = $('Set Reference Date').first().json.reference_date;\n\nreturn $('Read branches').all()\n  .map(i => i.json)\n  .filter(b => /^B\\d+$/.test(String(b.branch_id).trim()))\n  .map(b => ({\n    json: {\n      branch_id: String(b.branch_id).trim(),\n      branch_name: b.branch_name,\n      reference_date: refDate\n    }\n  }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        0
+      ],
+      "id": "c5fcde30-2b69-4a91-b7b2-1caa8a4e5883",
+      "name": "List Branches",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1600,
+        0
+      ],
+      "id": "644ae787-18cf-4ee9-9e05-21ab1961d0ae",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "jsCode": "const branchId = String($input.first().json.branch_id).trim();\nconst refStr = String($input.first().json.reference_date).trim();\nconst DAY = 86400000;\n\nconst toDay = (v) => {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return Math.floor(Date.UTC(1899, 11, 30) / DAY) + Math.floor(v);\n  const m = String(v).trim().match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (!m) return null;\n  return Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY);\n};\nconst round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;\n\nconst refDay = toDay(refStr);\n\n// products lookup\nconst products = {};\nfor (const i of $('Read products').all()) products[String(i.json.product_id).trim()] = i.json;\n\n// sales lookup (الفرع ده بس)\nconst sales = {};\nfor (const i of $('Read sales_history').all()) {\n  const s = i.json;\n  if (String(s.branch_id).trim() !== branchId) continue;\n  const k = String(s.product_id).trim();\n  sales[k] = sales[k] || { sum: 0, n: 0 };\n  sales[k].sum += Number(s.units_sold) || 0;\n  sales[k].n += 1;\n}\n\n// inventory (الفرع ده بس) متجمّع بالمنتج\nconst groups = {};\nfor (const i of $('Read inventory').all()) {\n  const r = i.json;\n  if (String(r.branch_id).trim() !== branchId) continue;\n  const k = String(r.product_id).trim();\n  (groups[k] = groups[k] || []).push(r);\n}\n\nconst out = [];\nfor (const [pid, rows] of Object.entries(groups)) {\n  rows.sort((a, b) => (toDay(a.expiry_date) ?? 1e12) - (toDay(b.expiry_date) ?? 1e12)); // الأقرب انتهاء الأول (FEFO)\n\n  const s = sales[pid];\n  const weekly = s && s.n > 0 ? s.sum / s.n : 0;\n  const daily = weekly / 7;\n  const p = products[pid];\n  const cost = p ? Number(p.cost_price) || 0 : 0;\n  const totalQty = rows.reduce((a, r) => a + (Number(r.quantity) || 0), 0);\n\n  let consumed = 0;\n  for (const r of rows) {\n    const qty = Number(r.quantity) || 0;\n    const expDay = toDay(r.expiry_date);\n    const daysLeft = expDay === null ? null : expDay - refDay;\n    const expired = daysLeft !== null && daysLeft < 0;\n\n    let sold = 0;\n    if (!expired && daysLeft !== null) {\n      sold = Math.min(qty, Math.max(0, daily * daysLeft - consumed));\n    }\n    consumed += sold;\n    const surplus = qty - sold;\n\n    out.push({ json: {\n      inventory_id: r.inventory_id,\n      branch_id: branchId,\n      product_id: pid,\n      name_en: p ? p.name_en : null,\n      name_ar: p ? p.name_ar : null,\n      category: p ? p.category : null,\n      batch_no: r.batch_no,\n      quantity: qty,\n      expiry_date: r.expiry_date,\n      cost_price: cost,\n      days_left: daysLeft,\n      weekly_avg_sales: round(weekly),\n      days_of_cover: daily > 0 ? round(qty / daily, 1) : null,\n      expected_sales_before_expiry: round(sold),\n      projected_surplus: round(surplus),\n      potential_loss: round(surplus * cost),\n      batch_count: rows.length,\n      product_total_qty: totalQty,\n      is_expired: expired,\n      out_of_stock: qty <= 0,\n      no_sales_history: !s,\n      missing_product: !p,\n      reference_date: refStr\n    }});\n  }\n}\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1856,
+        96
+      ],
+      "id": "7c02069c-1596-4843-9453-4bdc6843fd70",
+      "name": "Compute Branch Metrics"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst res = {};\nfor (const r of rows) {\n  const b = (res[r.branch_id] = res[r.branch_id] || { rows: 0, expired: 0, out_of_stock: 0, loss: 0 });\n  b.rows++;\n  if (r.is_expired) b.expired++;\n  if (r.out_of_stock) b.out_of_stock++;\n  b.loss += r.potential_loss;\n}\nfor (const b of Object.values(res)) b.loss = Math.round(b.loss * 100) / 100;\nreturn [{ json: { total: rows.length, by_branch: res } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        -144
+      ],
+      "id": "4165ea01-17cc-43cb-8479-945519820cb9",
+      "name": "Check Totals"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst get = (b, p) => rows.filter(r => r.branch_id === b && r.product_id === p);\nconst failures = [];\n\n// 16 transfer candidates: [product, from, to]\nconst transfers = [\n  ['P124','B01','B03'],['P055','B01','B03'],['P043','B01','B02'],['P097','B03','B01'],\n  ['P063','B03','B01'],['P046','B03','B01'],['P156','B03','B02'],['P047','B01','B02'],\n  ['P070','B01','B03'],['P080','B02','B01'],['P169','B03','B02'],['P174','B03','B02'],\n  ['P065','B03','B01'],['P083','B01','B03'],['P158','B01','B02'],['P078','B01','B03']\n];\nlet tOk = 0;\nfor (const [p, from, to] of transfers) {\n  const f = get(from, p), t = get(to, p);\n  const fromOk = f.some(r => r.weekly_avg_sales < 5 && r.projected_surplus > 200 && r.days_left >= 0 && r.days_left <= 30);\n  const toOk = t.length > 0 && t[0].product_total_qty <= 12 && t[0].weekly_avg_sales >= 50;\n  if (fromOk && toOk) tOk++; else failures.push(`transfer ${p} ${from}->${to}`);\n}\n\n// 10 near-expiry in all branches\nconst nearExp = ['P187','P059','P190','P099','P108','P148','P142','P157','P147','P152'];\nlet nOk = 0;\nfor (const p of nearExp) {\n  const ok = ['B01','B02','B03'].every(b => {\n    const r = get(b, p);\n    if (!r.length) return false;\n    const m = Math.min(...r.map(x => x.days_left));\n    return m >= 3 && m <= 20;\n  });\n  if (ok) nOk++; else failures.push(`near_expiry ${p}`);\n}\n\n// 5 out-of-stock\nconst oos = [['P130','B01'],['P113','B02'],['P013','B01'],['P176','B01'],['P050','B03']];\nlet oOk = 0;\nfor (const [p, b] of oos) {\n  const here = get(b, p).some(r => r.quantity === 0 && r.weekly_avg_sales >= 30);\n  const elsewhere = rows.some(r => r.product_id === p && r.branch_id !== b && r.quantity > 0);\n  if (here && elsewhere) oOk++; else failures.push(`out_of_stock ${p} ${b}`);\n}\n\nreturn [{ json: {\n  transfer_candidates: `${tOk}/16`,\n  near_expiry_all_branches: `${nOk}/10`,\n  out_of_stock: `${oOk}/5`,\n  failures\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        -16
+      ],
+      "id": "69a0666a-b69e-461e-9f9a-15cf65e63012",
+      "name": "Check Scenarios"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i => ({\n  json: { ...i.json, needs_ai: i.json.quantity > 0 && i.json.projected_surplus > 0.5 }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -288
+      ],
+      "id": "0a929ca5-2b8c-41b5-ba9c-08ff6d4ac557",
+      "name": "Tag Rows"
+    },
+    {
+      "parameters": {
+        "jsCode": "const all = $('Tag Rows').all().map(i => i.json);\nconst cand = all.filter(r => r.needs_ai);\nconst SIZE = 20;\nconst out = [];\n\nfor (let i = 0; i < cand.length; i += SIZE) {\n  const chunk = cand.slice(i, i + SIZE).map(r => ({\n    inventory_id: r.inventory_id,\n    branch_id: r.branch_id,\n    product_id: r.product_id,\n    name_en: r.name_en,\n    category: r.category,\n    quantity: r.quantity,\n    days_left: r.days_left,\n    weekly_avg_sales: r.weekly_avg_sales,\n    days_of_cover: r.days_of_cover,\n    expected_sales_before_expiry: r.expected_sales_before_expiry,\n    projected_surplus: r.projected_surplus,\n        surplus_ratio: r.quantity > 0 ? Math.round(r.projected_surplus / r.quantity * 100) / 100 : 0,\n    potential_loss: r.potential_loss,\n    is_expired: r.is_expired,\n    batch_count: r.batch_count\n  }));\n  out.push({ json: { batch_index: out.length + 1, rows_count: chunk.length, rows_json: JSON.stringify(chunk) } });\n}\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1984,
+        -288
+      ],
+      "id": "6da436f3-a234-4d70-b1fc-b8a02e294879",
+      "name": "Build AI Batches"
+    },
+    {
+      "parameters": {
+        "maxItems": 2
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        2208,
+        -288
+      ],
+      "id": "dfc69433-adc6-4c68-81d0-bc68eb1ce8f9",
+      "name": "Limit (temp)"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classify these inventory rows:\n{{ $json.rows_json }}",
+        "hasOutputParser": true,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are an inventory risk analyst for a 3-branch grocery retailer in Egypt. You receive a JSON array of inventory rows (one row = one batch of one product in one branch). Classify each row's loss risk as high, medium or low.\n\nDefinition: urgent = (days_left <= 14 AND surplus_ratio >= 0.3) OR (days_left <= 30 AND surplus_ratio >= 0.7).\n\nApply these rules in order, the first match wins:\n1. is_expired = true -> high\n2. urgent AND potential_loss >= 2000 -> high\n3. urgent AND potential_loss < 2000 -> medium\n4. days_left <= 45 AND surplus_ratio >= 0.3 AND potential_loss >= 500 -> medium\n5. otherwise -> low\n\nOutput rules:\n- Return exactly one result per input row, using the same inventory_id. Do not skip, add or merge rows.\n- reason: maximum 20 words, in English, citing the numbers that triggered the rule (days_left, surplus_ratio, potential_loss). Never invent data."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2432,
+        -288
+      ],
+      "id": "6a02f40c-3e3e-4392-8bfe-1d529ca1bd0d",
+      "name": "AI Risk Agent",
+      "retryOnFail": false,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "alwaysOutputData": false,
+      "executeOnce": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2400,
+        -80
+      ],
+      "id": "3d9ef12c-05b8-4f2c-abfc-cc21da5604c1",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"results\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"inventory_id\": { \"type\": \"string\" },\n          \"risk_level\": { \"type\": \"string\", \"enum\": [\"high\", \"medium\", \"low\"] },\n          \"reason\": { \"type\": \"string\" }\n        },\n        \"required\": [\"inventory_id\", \"risk_level\", \"reason\"]\n      }\n    }\n  },\n  \"required\": [\"results\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2624,
+        -80
+      ],
+      "id": "eba318fd-cbb6-40e9-b72e-b8496c168db7",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ALLOWED = ['high', 'medium', 'low'];\n\nconst ruleRisk = (r) => {\n  if (r.days_left === null || r.days_left === undefined) return ['medium', 'Missing expiry date - manual check needed'];\n  if (!(r.quantity > 0)) return ['low', 'No stock on hand'];\n  if (!r.needs_ai) return ['low', 'Projected to sell out before expiry'];\n  if (r.is_expired) return ['high', `Expired with ${r.quantity} units still in stock`];\n  const ratio = Math.round(r.projected_surplus / r.quantity * 100) / 100;\n  const urgent = (r.days_left <= 14 && ratio >= 0.3) || (r.days_left <= 30 && ratio >= 0.7);\n  const info = `days_left ${r.days_left}, surplus_ratio ${ratio}, potential_loss ${r.potential_loss}`;\n  if (urgent && r.potential_loss >= 2000) return ['high', `Urgent and loss >= 2000 (${info})`];\n  if (urgent) return ['medium', `Urgent but loss < 2000 (${info})`];\n  if (r.days_left <= 45 && ratio >= 0.3 && r.potential_loss >= 500) return ['medium', `Moderate surplus near expiry (${info})`];\n  return ['low', `Low risk (${info})`];\n};\n\nconst rows = $('Tag Rows').all().map(i => i.json);\nconst candidateIds = new Set(rows.filter(r => r.needs_ai).map(r => r.inventory_id));\n\nconst accepted = new Map();\nconst stats = { ai_items: 0, unparsable_items: 0, invalid_results: 0, unknown_ids: 0, duplicates: 0 };\n\nfor (const item of $('AI Risk Agent').all()) {\n  let out = item.json.output;\n  if (typeof out === 'string') { try { out = JSON.parse(out); } catch (e) { out = null; } }\n  if (!out || !Array.isArray(out.results)) {\n    if (item.json.output !== undefined) stats.unparsable_items++;\n    continue;\n  }\n  stats.ai_items++;\n  for (const res of out.results) {\n    const id = String(res?.inventory_id ?? '').trim();\n    const lvl = String(res?.risk_level ?? '').trim().toLowerCase();\n    const reason = String(res?.reason ?? '').trim();\n    if (!candidateIds.has(id)) { stats.unknown_ids++; continue; }\n    if (!ALLOWED.includes(lvl) || !reason) { stats.invalid_results++; continue; }\n    if (accepted.has(id)) { stats.duplicates++; continue; }\n    accepted.set(id, { risk_level: lvl, reason });\n  }\n}\n\nconst result = rows.map(r => {\n  const [ruleLevel, ruleReason] = ruleRisk(r);\n  const ai = accepted.get(r.inventory_id);\n  let source, level, reason;\n  if (!r.needs_ai) { source = 'rules_no_surplus'; level = ruleLevel; reason = ruleReason; }\n  else if (ai) { source = 'ai'; level = ai.risk_level; reason = ai.reason; }\n  else { source = 'rules_fallback'; level = ruleLevel; reason = ruleReason; }\n  return { json: {\n    ...r,\n    risk_level: level,\n    risk_reason: reason,\n    risk_source: source,\n    rule_risk_level: ruleLevel,\n    ai_matches_rules: source === 'ai' ? ai.risk_level === ruleLevel : null\n  }};\n});\nresult[0].json._validation_stats = stats;\nreturn result;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2784,
+        -352
+      ],
+      "id": "3d2df91a-c9a6-4bee-a47c-523c73700c2a",
+      "name": "Validate & Merge Risk",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst bySource = {}, byLevel = {};\nfor (const r of rows) {\n  bySource[r.risk_source] = (bySource[r.risk_source] || 0) + 1;\n  byLevel[r.risk_level] = (byLevel[r.risk_level] || 0) + 1;\n}\nconst ai = rows.filter(r => r.risk_source === 'ai');\nreturn [{ json: {\n  total: rows.length,\n  by_source: bySource,\n  by_level: byLevel,\n  ai_matches_rules: `${ai.filter(r => r.ai_matches_rules).length}/${ai.length}`,\n  expired_not_high: rows.filter(r => r.is_expired && r.quantity > 0 && r.risk_level !== 'high').length,\n  validation_stats: rows[0]._validation_stats\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3232,
+        -240
+      ],
+      "id": "df261ff3-f545-4a7c-94a8-2ae8f3f1e654",
+      "name": "Check Validation",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 453776460,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1056,
+        0
+      ],
+      "id": "8e7c9679-13f1-4279-8b2c-1ea28f798a96",
+      "name": "Read rescue_log",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst key = (b, p) => `${b}|${p}`;\nconst round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;\n\n// إجراءات مفتوحة في rescue_log\nconst openMap = new Map();\nfor (const i of $('Read rescue_log').all()) {\n  const r = i.json;\n  const st = String(r.status ?? '').trim().toLowerCase();\n  if (st !== 'pending' && st !== 'approved') continue;\n  openMap.set(key(String(r.branch_id).trim(), String(r.product_id).trim()), r.rescue_id);\n}\n\nconst branches = $('List Branches').all().map(i => i.json);\n\n// متوسط المبيعات الأسبوعي لكل (فرع، منتج)\nconst sales = {};\nfor (const i of $('Read sales_history').all()) {\n  const s = i.json;\n  const k = key(String(s.branch_id).trim(), String(s.product_id).trim());\n  sales[k] = sales[k] || { sum: 0, n: 0 };\n  sales[k].sum += Number(s.units_sold) || 0;\n  sales[k].n += 1;\n}\nconst weekly = (b, p) => { const s = sales[key(b, p)]; return s && s.n ? s.sum / s.n : 0; };\n\n// المخزون لكل (فرع، منتج)\nconst stock = {};\nfor (const r of rows) {\n  const o = (stock[key(r.branch_id, r.product_id)] = stock[key(r.branch_id, r.product_id)] || { qty: 0, minDays: null });\n  o.qty += r.quantity;\n  if (r.quantity > 0 && r.days_left !== null && r.days_left >= 0) {\n    o.minDays = o.minDays === null ? r.days_left : Math.min(o.minDays, r.days_left);\n  }\n}\n\nconst othersFor = (b, p) => branches.filter(x => x.branch_id !== b).map(x => {\n  const st = stock[key(x.branch_id, p)] || { qty: 0, minDays: null };\n  const w = weekly(x.branch_id, p);\n  return {\n    branch_id: x.branch_id,\n    branch_name: x.branch_name,\n    total_qty: st.qty,\n    weekly_avg_sales: round(w),\n    days_of_cover: w > 0 ? round(st.qty / (w / 7), 1) : null,\n    earliest_expiry_days: st.minDays\n  };\n});\n\nconst nameOf = Object.fromEntries(branches.map(b => [b.branch_id, b.branch_name]));\nconst high = rows.filter(r => r.risk_level === 'high');\nconst items = [];\nlet skipped = 0;\n\nfor (const r of high) {\n  const open = openMap.get(key(r.branch_id, r.product_id));\n  if (open) { skipped++; continue; }\n  items.push({ json: {\n    inventory_id: r.inventory_id,\n    branch_id: r.branch_id,\n    branch_name: nameOf[r.branch_id] ?? null,\n    product_id: r.product_id,\n    name_en: r.name_en,\n    name_ar: r.name_ar,\n    category: r.category,\n    batch_no: r.batch_no,\n    quantity: r.quantity,\n    expiry_date: r.expiry_date,\n    days_left: r.days_left,\n    cost_price: r.cost_price,\n    weekly_avg_sales: r.weekly_avg_sales,\n    days_of_cover: r.days_of_cover,\n    expected_sales_before_expiry: r.expected_sales_before_expiry,\n    projected_surplus: r.projected_surplus,\n    potential_loss: r.potential_loss,\n    risk_level: r.risk_level,\n    risk_reason: r.risk_reason,\n    risk_source: r.risk_source,\n    is_expired: r.is_expired,\n    batch_count: r.batch_count,\n    product_total_qty: r.product_total_qty,\n    reference_date: r.reference_date,\n    other_branches: othersFor(r.branch_id, r.product_id)\n  }});\n}\n\nitems.sort((a, b) => b.json.potential_loss - a.json.potential_loss);\nif (items.length) {\n  items[0].json._run_stats = {\n    total_rows: rows.length,\n    high_total: high.length,\n    sent: items.length,\n    skipped_open_rescue: skipped,\n    total_potential_loss: round(items.reduce((a, i) => a + i.json.potential_loss, 0))\n  };\n}\nreturn items;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        -368
+      ],
+      "id": "89bf3279-522c-4a2c-a9b6-809a0f6f7fd6",
+      "name": "Build WF2 Payload"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "JXXf2i5xKcQM87AE",
+          "mode": "list",
+          "cachedResultName": "Rescue Strategy"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3216,
+        -464
+      ],
+      "id": "fffe3c81-23b1-4f76-beef-7aea1d6fc44d",
+      "name": "Run WF2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json);\nconst all = $('Validate & Merge Risk').all().map(i => i.json);\nconst failures = [];\n\nconst transfers = [\n  ['P124','B01','B03'],['P055','B01','B03'],['P043','B01','B02'],['P097','B03','B01'],\n  ['P063','B03','B01'],['P046','B03','B01'],['P156','B03','B02'],['P047','B01','B02'],\n  ['P070','B01','B03'],['P080','B02','B01'],['P169','B03','B02'],['P174','B03','B02'],\n  ['P065','B03','B01'],['P083','B01','B03'],['P158','B01','B02'],['P078','B01','B03']\n];\nlet tOk = 0;\nfor (const [p, from, to] of transfers) {\n  const r = items.find(x => x.branch_id === from && x.product_id === p);\n  const t = r?.other_branches?.find(o => o.branch_id === to);\n  if (r && t && t.total_qty <= 12 && t.weekly_avg_sales >= 50) tOk++;\n  else failures.push(`transfer ${p} ${from}->${to}`);\n}\n\nconst nearExp = ['P187','P059','P190','P099','P108','P148','P142','P157','P147','P152'];\nconst neRows = all.filter(r => nearExp.includes(r.product_id));\nconst nonLow = neRows.filter(r => r.risk_level !== 'low').length;\n\nconst oos = [['P130','B01'],['P113','B02'],['P013','B01'],['P176','B01'],['P050','B03']];\nlet oOk = 0;\nfor (const [p, b] of oos) {\n  const row = all.find(r => r.product_id === p && r.branch_id === b && r.quantity === 0);\n  const inPayload = items.some(r => r.product_id === p && r.branch_id === b);\n  if (row && !inPayload) oOk++; else failures.push(`out_of_stock ${p} ${b}`);\n}\n\nreturn [{ json: {\n  payload_items: items.length,\n  payload_has_open_rescue_items: items.some(r => ['R0021','R0022','R0018','R0017','R0020'].includes(r.rescue_id)),\n  transfer_candidates: `${tOk}/16`,\n  near_expiry_non_low: `${nonLow}/${neRows.length}`,\n  out_of_stock_excluded: `${oOk}/5`,\n  failures\n}}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3168,
+        -656
+      ],
+      "id": "1dc8652f-8cec-4249-9e5b-61fca6d2ff5f",
+      "name": "Final Check",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        2496,
+        -96
+      ],
+      "id": "a461f2f7-dd8b-41f2-b726-409eb48326ee",
+      "name": "OpenRouter Chat Model"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Reference Date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Reference Date": {
+      "main": [
+        [
+          {
+            "node": "Read branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read branches": {
+      "main": [
+        [
+          {
+            "node": "Read products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read products": {
+      "main": [
+        [
+          {
+            "node": "Read inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read inventory": {
+      "main": [
+        [
+          {
+            "node": "Read sales_history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read sales_history": {
+      "main": [
+        [
+          {
+            "node": "Read rescue_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Branches": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Tag Rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check Totals",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check Scenarios",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compute Branch Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Branch Metrics": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag Rows": {
+      "main": [
+        [
+          {
+            "node": "Build AI Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Batches": {
+      "main": [
+        [
+          {
+            "node": "Limit (temp)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit (temp)": {
+      "main": [
+        [
+          {
+            "node": "AI Risk Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Risk Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Risk Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Risk Agent": {
+      "main": [
+        [
+          {
+            "node": "Validate & Merge Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Merge Risk": {
+      "main": [
+        [
+          {
+            "node": "Build WF2 Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Validation": {
+      "main": [
+        []
+      ]
+    },
+    "Read rescue_log": {
+      "main": [
+        [
+          {
+            "node": "List Branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build WF2 Payload": {
+      "main": [
+        [
+          {
+            "node": "Run WF2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check Validation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Final Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Risk Agent",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4a17b182-554c-4780-a3e2-d862a9155479",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "DbzUOkdRZ2ulj37o",
+  "tags": []
+}
