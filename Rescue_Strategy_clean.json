@@ -1,0 +1,995 @@
+{
+  "name": "Rescue Strategy",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "ccb57695-f389-48ca-93c9-236c5a0de21c",
+      "name": "Trigger from WF1",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 396048889,
+          "mode": "list",
+          "cachedResultName": "branches"
+        },
+        "options": {}
+      },
+      "id": "cb494382-cb85-4f08-abfa-f9a2ef299dfa",
+      "name": "Read Branches",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -128,
+        288
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Workflow 2: بناء طلبات الـ AI. كل طلب بيغطي لحد BATCH_SIZE حالة (فرع + منتج) =====\n// كل الأرقام جاية من Workflow 1. الشيت الوحيد اللي بيتقرا هنا هو branches (أسماء وإيميلات المديرين).\nconst BATCH_SIZE = 10;   // عدد الحالات في الطلب الواحد (87 حالة تقريبًا = 9 طلبات بدل 87)\n\nconst s = v => String(v ?? '').trim();\nconst n = v => Number(s(v).replace(/,/g, '')) || 0;\nconst r1 = v => Math.round(v * 10) / 10;\nconst hasNum = v => v !== null && v !== undefined && s(v) !== '' && Number.isFinite(Number(v));\nconst isTrue = v => v === true || s(v).toLowerCase() === 'true';\n\n// ---- المديرين والإيميلات من شيت branches ----\nconst rowsB = $('Read Branches').all().map(i => i.json);\nconst emailOf = row => {\n  for (const k of Object.keys(row || {})) {\n    if (/e-?mail/i.test(k) && s(row[k])) return s(row[k]);\n  }\n  return '';\n};\nconst mgr = {};\nfor (const b of rowsB) {\n  if (s(b.manager_role) === 'central_manager') continue;\n  mgr[s(b.branch_id)] = { name: s(b.manager_name), email: emailOf(b) };\n}\nconst cRow = rowsB.find(b => s(b.manager_role) === 'central_manager') || {};\nconst central = { name: s(cRow.manager_name), email: emailOf(cRow) };\n\n// ---- تجميع صفوف WF1 (كل صف = باتش) حسب الفرع + المنتج ----\nconst groups = new Map();\nfor (const it of $('Trigger from WF1').all()) {\n  const r = it.json, b = s(r.branch_id), p = s(r.product_id);\n  if (!b || !p) continue;\n  const k = b + '|' + p;\n  if (!groups.has(k)) groups.set(k, []);\n  groups.get(k).push(r);\n}\n\nconst cases = [];\nfor (const rows of groups.values()) {\n  const first = rows[0];\n  const b = s(first.branch_id), p = s(first.product_id);\n\n  // الباتشات الحية بس (مش منتهية وفيها كمية)\n  const live = rows.filter(r => !isTrue(r.is_expired) && n(r.quantity) > 0 && hasNum(r.days_left) && Number(r.days_left) >= 0);\n  if (!live.length) continue;                                   // مفيش حاجة تتنقذ\n\n  const stock = live.reduce((t, x) => t + n(x.quantity), 0);\n  const days = Math.min(...live.map(x => Number(x.days_left))); // أقرب باتش هينتهي (days_left محسوبة في WF1 على reference_date)\n  const here = r1(n(first.weekly_avg_sales) / 7);\n\n  const others = (Array.isArray(first.other_branches) ? first.other_branches : [])\n    .filter(o => s(o.branch_id) !== b)\n    .map(o => {\n      const sp = r1(n(o.weekly_avg_sales) / 7);\n      return { branch_id: s(o.branch_id), stock: n(o.total_qty), avg_daily_sales: sp, can_sell_before_expiry: Math.round(sp * Math.max(days, 0)) };\n    });\n\n  cases.push({\n    case_id: `${b}-${p}`,\n    branch_id: b, product_id: p, product_name: s(first.name_en) || p,\n    stock, days_to_expiry: days, avg_daily_sales_here: here, others,\n    branch_manager: mgr[b]?.name || '', branch_manager_email: mgr[b]?.email || '',\n    central_manager: central.name, central_manager_email: central.email\n  });\n}\n\nconst buildPrompt = (chunk) => {\n  const forAI = chunk.map(c => ({\n    case_id: c.case_id,\n    product: `${c.product_name} (${c.product_id})`,\n    branch_id: c.branch_id,\n    units_in_stock: c.stock,\n    days_until_earliest_expiry: c.days_to_expiry,\n    avg_daily_sales_here: c.avg_daily_sales_here,\n    other_branches: c.others\n  }));\n  return `You are an inventory rescue strategist for a retail chain.\nFor EACH case below choose ONE action: \"transfer\", \"discount\" or \"donate\".\n- transfer: only if another branch can sell the units before expiry (see can_sell_before_expiry in other_branches). Set to_branch_id. Never move more than that branch can sell.\n- discount: for units this branch can still sell with a price cut. The discount percentage is set automatically by the system, do not output one.\n- donate: only if the units cannot be sold anywhere before expiry.\n\"quantity\" must be a whole number between 1 and the case's units_in_stock.\n\"reason\": maximum 20 words.\nReturn exactly one result per case, using the same case_id. Do not skip, add or merge cases.\nReply with JSON ONLY, no extra text:\n{\"results\":[{\"case_id\":\"\",\"action\":\"\",\"quantity\":0,\"to_branch_id\":\"\",\"reason\":\"\"}]}\n\nCases:\n${JSON.stringify(forAI)}`;\n};\n\nconst out = [];\nfor (let i = 0; i < cases.length; i += BATCH_SIZE) {\n  const chunk = cases.slice(i, i + BATCH_SIZE);\n  out.push({ json: { batch_index: out.length + 1, cases_count: chunk.length, cases: chunk, prompt: buildPrompt(chunk) } });\n}\nreturn out;"
+      },
+      "id": "9cd5bb33-2514-451d-81c3-0b82aea7349f",
+      "name": "Build AI Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        272
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "efd528f7-48c5-4256-b1a6-d197e3001fcf",
+      "name": "Loop Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        288,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "needsFallback": true
+      },
+      "id": "b036776e-9923-445e-a774-612a9d73d080",
+      "name": "AI Rescue Strategy",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        432
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "maxOutputTokens": 8192,
+          "temperature": 0.2
+        }
+      },
+      "id": "801868a0-38d4-4f98-872b-20ef9b7eb8d4",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        304,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "maxOutputTokens": 8192,
+          "temperature": 0.2
+        }
+      },
+      "id": "55e10f27-29dc-455e-a5ab-52bc1df346a0",
+      "name": "Google Gemini Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        512,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 13
+      },
+      "id": "5140554b-edf0-4312-8f78-bb382b6f1d7d",
+      "name": "Pace Requests",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        832,
+        656
+      ],
+      "notesInFlow": true,
+      "notes": "13 ثانية بين كل طلب AI عشان حد الطلبات في الدقيقة (الخطة المجانية)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Workflow 2: validate the AI answers and shape rescue_log rows =====\n// كل طلب AI بيرجع نتايج لعدة حالات، والكود ده بيفردها لصف لكل (فرع + منتج).\n// كل الإجراءات بتروح للمدير العام، وإيميله بيتجاب من شيت branches (عن طريق Build AI Context).\nconst CFG = {\n  AUTO_APPROVE: [],   // actions that need no human approval. MUST match AUTO_APPROVE in Workflow 3 (use [] to require approval for everything)\n};\nconst ALLOWED = ['transfer', 'discount', 'donate'];\nconst TODAY = new Date().toISOString().slice(0, 10);\nconst batches = $('Build AI Context').all().map(i => i.json);\n\nconst parse = (txt) => {\n  const t = String(txt ?? '').replace(/```json|```/g, '').trim();\n  try { return JSON.parse(t); } catch (e) {}\n  const a = t.indexOf('{'), z = t.lastIndexOf('}');\n  if (a >= 0 && z > a) { try { return JSON.parse(t.slice(a, z + 1)); } catch (e) {} }\n  // إنقاذ: لو الرد اتقطع أو فيه غلطة صغيرة، نسحب كل حالة كاملة (فيها case_id) لوحدها\n  const results = [], stack = [];\n  let inStr = false, esc = false;\n  for (let k = 0; k < t.length; k++) {\n    const ch = t[k];\n    if (inStr) { if (esc) esc = false; else if (ch === '\\\\') esc = true; else if (ch === '\"') inStr = false; continue; }\n    if (ch === '\"') inStr = true;\n    else if (ch === '{') stack.push(k);\n    else if (ch === '}' && stack.length) {\n      const st = stack.pop(), piece = t.slice(st, k + 1);\n      if (piece.includes('case_id')) { try { const o = JSON.parse(piece); if (o && o.case_id !== undefined) results.push(o); } catch (e) {} }\n    }\n  }\n  return results.length ? { results } : null;\n};\nconst errText = (e) => {\n  if (e === undefined || e === null) return 'no response';\n  const m = typeof e === 'string' ? e : (e.message ?? JSON.stringify(e));\n  return String(m).slice(0, 150);\n};\n\nconst out = [];\n$input.all().forEach((it, i) => {\n  const batch = batches[i];\n  if (!batch || !Array.isArray(batch.cases)) {\n    // مفيش دفعة مقابلة لرد الـ AI ده: غالبًا Build AI Context ما طلعش cases/prompt، أو البيانات قديمة من تشغيل جزئي\n    out.push({ json: { branch_id: '', product_id: '', product_name: '', stock: 0, valid: false,\n      error: 'Batch data missing - check Build AI Context output (needs cases + prompt). AI said: ' + (it.json.text ? 'got text' : errText(it.json.error)), raw: String(it.json.text ?? '').slice(0, 1500) }, pairedItem: { item: i } });\n    return;\n  }\n  const parsed = parse(it.json.text);\n  const list = Array.isArray(parsed?.results) ? parsed.results : (Array.isArray(parsed) ? parsed : null);\n  const byId = new Map();\n  if (list) for (const r of list) byId.set(String(r?.case_id ?? '').trim(), r);\n\n  for (const c of batch.cases) {\n    const base = { branch_id: c.branch_id, product_id: c.product_id, product_name: c.product_name, stock: c.stock };\n    const bad = (error, raw) => out.push({ json: { ...base, valid: false, error, raw: String(raw ?? '').slice(0, 1500) }, pairedItem: { item: i } });\n\n    if (!list) {\n      bad(it.json.text ? 'AI returned invalid JSON' : 'AI call failed: ' + errText(it.json.error), it.json.text);\n      continue;\n    }\n    const ai = byId.get(c.case_id);\n    if (!ai) { bad('AI skipped this case (incomplete output)', ''); continue; }\n\n    const action = String(ai.action || '').toLowerCase().trim();\n    const qty = Number(ai.quantity);\n    const target = String(ai.to_branch_id || '').trim();\n    const auto = CFG.AUTO_APPROVE.includes(action);\n    const approver = c.central_manager;\n    const approverEmail = c.central_manager_email || '';\n\n    let err = '';\n    if (!ALLOWED.includes(action)) err = 'Unknown action';\n    else if (!Number.isInteger(qty) || qty <= 0 || qty > c.stock) err = 'Invalid quantity';\n    else if (action === 'transfer' && !c.others.some(o => o.branch_id === target)) err = 'Invalid target branch';\n    else if (!auto && !approverEmail) err = 'No approver email in branches sheet';\n    if (err) { bad(err, JSON.stringify(ai)); continue; }\n\n    const rescue_id = `RSC-${TODAY.replace(/-/g, '')}-${c.branch_id}-${c.product_id}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;\n    out.push({ json: { ...base, valid: true, rescue_id, date: TODAY, action, quantity: qty,\n      target_branch_id: action === 'transfer' ? target : '',\n      approved_by: auto ? 'system_policy' : '', status: auto ? 'approved' : 'pending', needs_human: !auto,\n      result_notes: 'AI suggestion: ' + String(ai.reason || '').slice(0, 300),\n      approver_name: approver, approver_email: approverEmail }, pairedItem: { item: i } });\n  }\n});\nreturn out;"
+      },
+      "id": "219578f3-b48d-4bad-8788-b6567608cd10",
+      "name": "Validate AI Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "68c4d56f-8361-4570-9a15-d2311afb09a0",
+      "name": "Is Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 453776460,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "rescue_id": "={{ $json.rescue_id }}",
+            "date": "={{ $json.date }}",
+            "branch_id": "={{ $json.branch_id }}",
+            "product_id": "={{ $json.product_id }}",
+            "action": "={{ $json.action }}",
+            "target_branch_id": "={{ $json.target_branch_id }}",
+            "quantity": "={{ $json.quantity }}",
+            "approved_by": "={{ $json.approved_by }}",
+            "status": "={{ $json.status }}",
+            "result_notes": "={{ $json.result_notes }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "rescue_id",
+              "displayName": "rescue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch_id",
+              "displayName": "branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "product_id",
+              "displayName": "product_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "target_branch_id",
+              "displayName": "target_branch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_by",
+              "displayName": "approved_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result_notes",
+              "displayName": "result_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "00be009a-3e5b-4475-b237-409ca61d6c56",
+      "name": "Log to rescue_log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1104,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1871458000,
+          "mode": "list",
+          "cachedResultName": "error_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "error_id": "={{ 'ERR-' + Date.now() }}",
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow_name": "Workflow 2 - Rescue Strategy",
+            "node_name": "Validate AI Output",
+            "error_message": "={{ $json.error + ' | branch ' + $json.branch_id + ' | product ' + $json.product_id }}",
+            "status": "open"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "error_id",
+              "displayName": "error_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1ef710c-1791-4a05-8a4d-e1294372a855",
+      "name": "Log to error_log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1104,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Validate AI Output').item.json.needs_human }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c741c19b-2857-466b-842c-b0809e6ad78c",
+      "name": "Needs human approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1328,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== طلب موافقة مستقل لكل إجراء (إيميل لكل طلب) =====\nconst rows = $('Validate AI Output').all()\n  .map(i => i.json)\n  .filter(r => r.valid && r.needs_human);\n\nreturn rows.map(r => {\n  const route = r.target_branch_id ? ` -> ${r.target_branch_id}` : '';\n  const reason = String(r.result_notes || '').replace('AI suggestion: ', '');\n  return { json: {\n    ...r,\n    subject: `Approval needed: ${r.action} ${r.quantity} x ${r.product_name} (${r.branch_id}${route})`,\n    message: `Dear ${r.approver_name},<br><br>`\n      + `<b>Action:</b> ${r.action}<br>`\n      + `<b>Product:</b> ${r.product_name} (${r.product_id})<br>`\n      + `<b>Branch:</b> ${r.branch_id}${route}<br>`\n      + `<b>Quantity:</b> ${r.quantity}<br>`\n      + `<b>Reason:</b> ${reason}<br>`\n      + `<b>Rescue ID:</b> ${r.rescue_id}<br><br>`\n      + `Please approve or reject this action.`\n  } };\n});"
+      },
+      "id": "0e02d86e-7f84-4b1f-a871-c95e734ea505",
+      "name": "Build Approval Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "74b3d43c-ac0c-4ce7-ad19-665bda393e31",
+      "name": "Loop Approvals",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1760,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $json.approver_email }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.message }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "disapproveLabel": "Reject"
+          }
+        },
+        "options": {}
+      },
+      "id": "aa65af3e-1f9a-484b-a907-8864ae9c14a3",
+      "name": "Ask manager (Approve / Reject)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1984,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== ربط رد المدير بالطلب اللي اتبعت (مرة لكل لفّة) =====\n// $runIndex = رقم اللفّة الحالية (0، 1، 2 ...) = ترتيب الطلب في Build Approval Email\nconst row = $('Build Approval Email').all()[$runIndex]?.json;\nif (!row || !row.rescue_id) throw new Error('Could not match the manager reply to a request (run ' + $runIndex + ')');\n\nconst approved = $input.first().json?.data?.approved === true;\nreturn [{ json: { ...row, approved, decision: approved ? 'approved' : 'rejected', decided_at: new Date().toISOString() } }];"
+      },
+      "id": "c0f710b7-b355-40ff-9f27-68c69f98a9e6",
+      "name": "Attach Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "8baca148-d1e1-48ab-a44a-8bafa0f6dff2",
+      "name": "Pause 30s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2432,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== تجميع كل القرارات (قبول ورفض) بعد ما اللوب يخلص =====\nconst rows = $input.all().map(i => i.json).filter(r => r.rescue_id);\nconst approved = rows.filter(r => r.approved).length;\nconst summary = { total: rows.length, approved, rejected: rows.length - approved };\n\n// data.approved موجودة عشان نود \"Manager approved?\" تفضل شغالة زي ما هي\nreturn rows.map((r, i) => ({ json: { ...r, data: { approved: r.approved }, ...(i === 0 ? { _summary: summary } : {}) } }));"
+      },
+      "id": "53bb1f06-5e55-423b-8dae-858f9a1fc09c",
+      "name": "Collect Decisions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1984,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1b6ef413-9512-424f-a0e0-c945f2a65320",
+      "name": "Manager approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2208,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 453776460,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "rescue_id": "={{ $json.rescue_id }}",
+            "status": "approved",
+            "approved_by": "={{ $json.approver_name }}"
+          },
+          "matchingColumns": [
+            "rescue_id"
+          ],
+          "schema": [
+            {
+              "id": "rescue_id",
+              "displayName": "rescue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_by",
+              "displayName": "approved_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "5d8687f4-6c35-4abd-83d8-172b139d317f",
+      "name": "Mark approved",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2432,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID_MAIN",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1834385639,
+          "mode": "list",
+          "cachedResultName": "rescue_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "rescue_id": "={{ $json.rescue_id }}",
+            "status": "rejected",
+            "result_notes": "={{ 'Rejected by ' + $json.approver_name + ' on ' + $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "rescue_id"
+          ],
+          "schema": [
+            {
+              "id": "rescue_id",
+              "displayName": "rescue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result_notes",
+              "displayName": "result_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9d08ddf8-4a8f-4a01-88c3-2f7d2aa50329",
+      "name": "Mark rejected",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2432,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "H0deqM5ZM5Ty5Rro",
+          "mode": "list",
+          "cachedResultName": "Excution + Follow-up"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "e48accd5-c069-4705-b9d9-0054f74a02a4",
+      "name": "Call 'Execution + Follow-up (fixed)'",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2656,
+        -160
+      ],
+      "notesInFlow": true,
+      "notes": "مقفولة للتجربة. فعّلها (Enable) لما تنقل الورك فلو للنسخة الحقيقية"
+    }
+  ],
+  "connections": {
+    "Trigger from WF1": {
+      "main": [
+        [
+          {
+            "node": "Read Branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Branches": {
+      "main": [
+        [
+          {
+            "node": "Build AI Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Context": {
+      "main": [
+        [
+          {
+            "node": "Loop Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Batches": {
+      "main": [
+        [
+          {
+            "node": "Validate AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Rescue Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Rescue Strategy": {
+      "main": [
+        [
+          {
+            "node": "Pace Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Rescue Strategy",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Rescue Strategy",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Pace Requests": {
+      "main": [
+        [
+          {
+            "node": "Loop Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate AI Output": {
+      "main": [
+        [
+          {
+            "node": "Is Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid?": {
+      "main": [
+        [
+          {
+            "node": "Log to rescue_log",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log to error_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to rescue_log": {
+      "main": [
+        [
+          {
+            "node": "Needs human approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs human approval?": {
+      "main": [
+        [
+          {
+            "node": "Build Approval Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Approval Email": {
+      "main": [
+        [
+          {
+            "node": "Loop Approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Approvals": {
+      "main": [
+        [
+          {
+            "node": "Collect Decisions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask manager (Approve / Reject)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask manager (Approve / Reject)": {
+      "main": [
+        [
+          {
+            "node": "Attach Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Decision": {
+      "main": [
+        [
+          {
+            "node": "Pause 30s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause 30s": {
+      "main": [
+        [
+          {
+            "node": "Loop Approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Decisions": {
+      "main": [
+        [
+          {
+            "node": "Manager approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manager approved?": {
+      "main": [
+        [
+          {
+            "node": "Mark approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark approved": {
+      "main": [
+        [
+          {
+            "node": "Call 'Execution + Follow-up (fixed)'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4ac582fc-46bb-43fe-9401-250208220a1b",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "z1BxT8mJcbGOVpO1",
+  "tags": []
+}
