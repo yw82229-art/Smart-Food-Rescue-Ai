@@ -259,6 +259,23 @@ table.matrix{border-collapse:collapse;width:100%;min-width:620px}
 .sugg::-webkit-scrollbar{display:none}
 .sugg button{flex:none;padding:7px 13px;border-radius:999px;border:1.5px solid var(--line2);font-size:13.5px;color:var(--muted);background:var(--bg);transition:border-color .2s,color .2s,background .2s}
 .sugg button:hover{border-color:var(--green);color:var(--green-d);background:var(--green-l)}
+.tryit{position:relative;margin:0 0 16px;padding:11px 13px;border-radius:14px;background:linear-gradient(120deg,#F1FBEA,#E8F6FF,#F1FBEA);background-size:220% 100%;border:1.5px solid var(--green);display:flex;flex-direction:column;gap:7px;overflow:hidden;direction:ltr;text-align:left;animation:tryIn .6s cubic-bezier(.2,1.2,.4,1) both,tryBg 6s linear infinite}
+.tryit[hidden]{display:none}
+.tryit::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.75) 50%,transparent 70%);transform:translateX(-120%);animation:tryShine 3.4s ease-in-out infinite;pointer-events:none}
+@keyframes tryIn{from{opacity:0;transform:translateY(14px) scale(.96)}}
+@keyframes tryBg{to{background-position:-220% 0}}
+@keyframes tryShine{60%,100%{transform:translateX(120%)}}
+.tryit .try-t{display:flex;align-items:center;gap:7px;font:700 13.5px var(--f-body);color:var(--green-d)}
+.tryit .try-t span.spark{display:inline-block;animation:wiggle 1.6s ease-in-out infinite}
+@keyframes wiggle{0%,100%{transform:rotate(0) scale(1)}25%{transform:rotate(-14deg) scale(1.2)}75%{transform:rotate(12deg) scale(1.2)}}
+.tryit .try-row{display:flex;gap:8px;align-items:center;position:relative;z-index:1}
+.tryit code{flex:1;min-width:0;padding:7px 10px;border-radius:9px;background:#fff;border:1.5px dashed var(--line2);font:500 12px var(--f-mono);color:#1B6C9A;overflow-x:auto;white-space:nowrap;scrollbar-width:none;user-select:all}
+.tryit code::-webkit-scrollbar{display:none}
+.tryit .try-copy{flex:none;padding:7px 13px;border-radius:9px;background:var(--green);color:#fff;font-weight:700;font-size:13px;transition:background .2s,transform .15s;animation:tryPulse 2.2s infinite}
+.tryit .try-copy:hover{background:var(--green-d)}
+.tryit .try-copy:active{transform:scale(.93)}
+.tryit .try-copy.done{background:var(--citrus);animation:none}
+@keyframes tryPulse{0%{box-shadow:0 0 0 0 rgba(30,155,82,.5)}70%{box-shadow:0 0 0 9px rgba(30,155,82,0)}100%{box-shadow:0 0 0 0 rgba(30,155,82,0)}}
 .composer{display:flex;gap:10px;padding:14px 16px;border-top:1.5px solid var(--line);background:#fff}
 .composer input{flex:1;min-width:0;background:var(--bg);border:1.5px solid var(--line2);border-radius:13px;padding:12px 15px;outline:none;transition:border-color .2s}
 .composer input:focus{border-color:var(--green)}
@@ -594,7 +611,7 @@ footer{position:relative;z-index:1;margin-top:clamp(56px,8vw,100px);padding:28px
 
 <!-- ============================================================
      SITE SETTINGS: edit this block only
-     1) Webhooks: leave empty to run that chat in demo mode.
+     1) Webhooks: both are now fixed to the ngrok production URLs below.
         Both must be on a PUBLISHED (active) n8n workflow and allow this site's origin (CORS).
         Use the PRODUCTION url (/webhook/...), not /webhook-test/ (polling needs it).
         Quick test without editing the file:  page.html?manager=URL&customer=URL
@@ -604,9 +621,9 @@ footer{position:relative;z-index:1;margin-top:clamp(56px,8vw,100px);padding:28px
 <script>
 const SITE_CONFIG = {
   // Workflow 4 (AI Manager Assistant). POST { question, session_id } -> { answer }
-  MANAGER_WEBHOOK:  "",   // e.g. "https://YOUR-N8N-DOMAIN/webhook/ai-manager"
+  MANAGER_WEBHOOK:  "https://revolving-cleft-emerald.ngrok-free.dev/webhook/ai-manager",
   // Workflow 5 (Customer Assistant). POST { message_text, customer_id } -> { reply_text, action, cart_status }
-  CUSTOMER_WEBHOOK: "",   // e.g. "https://YOUR-N8N-DOMAIN/webhook/website-chat"
+  CUSTOMER_WEBHOOK: "https://revolving-cleft-emerald.ngrok-free.dev/webhook/website-chat",
   TEAM: [
     { name:"Bishoy Saady",  lead:true, work:[1],   linkedin:"https://www.linkedin.com/in/bishoysaady/" },
     { name:"Youssef Wael",  work:[2], site:true,   linkedin:"https://www.linkedin.com/in/youssef-wael-30a9a0401/" },
@@ -1349,11 +1366,15 @@ function initLive(kind){
       <div class="conn"><span class="pill" data-pill></span><button class="btn small" type="button" data-act="connect" data-i18n="lv_connect"></button></div>
     </div>
     <form class="conn-form" hidden>
-      <input type="url" inputmode="url" spellcheck="false" autocomplete="off" data-i18n-aria="lv_url" aria-label="Webhook URL" placeholder="https://your-n8n-domain/webhook/...">
+      <input type="url" inputmode="url" spellcheck="false" autocomplete="off" data-i18n-aria="lv_url" aria-label="Webhook URL" placeholder="Paste the webhook link here">
       <button class="btn small primary" type="submit" data-i18n="lv_save"></button>
       <button class="btn small" type="button" data-act="demo" data-i18n="lv_demo"></button>
       <p class="hint" data-i18n="lv_hint"></p>
     </form>
+    <div class="tryit" data-try hidden>
+      <div class="try-t"><span class="spark" aria-hidden="true">✨</span>Want to try it yourself? Use this code:</div>
+      <div class="try-row"><code data-tryurl></code><button class="try-copy" type="button" data-act="copy">Copy</button></div>
+    </div>
     <div class="live-grid">
       <aside class="about">
         <h3 data-i18n="${kind}_about_h"></h3><p data-i18n="${kind}_about_p"></p>
@@ -1438,7 +1459,16 @@ function initLive(kind){
     const url = getUrl(); const s = url ? (pillState === 'ok' ? 'ok' : (pillState === 'err' ? 'err' : 'set')) : 'demo';
     pill.dataset.s = s; pill.textContent = t({demo:'lv_pill_demo', set:'lv_pill_set', ok:'lv_pill_ok', err:'lv_pill_err'}[s]);
     demoNote.hidden = !!url;
+    const tryBox = $('[data-try]', host), tryCode = $('[data-tryurl]', host);
+    tryBox.hidden = !url; tryCode.textContent = url;
   }
+  $('[data-act=copy]', host).addEventListener('click', async e => {
+    const b = e.currentTarget, v = getUrl();
+    try { await navigator.clipboard.writeText(v); }
+    catch (err) { const r = document.createRange(); r.selectNodeContents($('[data-tryurl]', host)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand('copy'); } catch (e2) {} }
+    b.textContent = 'Copied ✓'; b.classList.add('done');
+    setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1600);
+  });
   function emptyState(){
     if (msgs.querySelector('.msg,.typing')) return;
     msgs.innerHTML = `<div class="empty"><span class="big" aria-hidden="true">${ep.emoji}</span><p>${esc(t(kind + '_empty'))}</p></div>`;
@@ -1544,7 +1574,7 @@ function initLive(kind){
   }
 
   form.addEventListener('submit', e => { e.preventDefault(); send(input.value); });
-  $('[data-act=connect]', host).addEventListener('click', () => { connForm.hidden = !connForm.hidden; if (!connForm.hidden){ urlInput.value = getUrl(); urlInput.focus(); } });
+  $('[data-act=connect]', host).addEventListener('click', () => { connForm.hidden = !connForm.hidden; if (!connForm.hidden){ urlInput.value = ''; urlInput.focus(); } });
   connForm.addEventListener('submit', e => { e.preventDefault(); const v = urlInput.value.trim(); if (v) store.set(ep.urlKey, v); else store.del(ep.urlKey); pillState = null; paintPill(); connForm.hidden = true; });
   $('[data-act=demo]', host).addEventListener('click', () => { store.set(ep.urlKey, 'demo'); urlInput.value = ''; pillState = null; paintPill(); connForm.hidden = true; stopPoll(); });
   $('[data-act=wf]', host).addEventListener('click', () => { showTab('project'); if (window.__selectWf) window.__selectWf(kind === 'manager' ? 4 : 5, true); });
